@@ -1,4 +1,5 @@
 import json
+import sys
 
 from src.llm_client import LLMClient
 from src.models import CompetitorResearchOutput, MarketResearchOutput, SynthesisOutput
@@ -14,7 +15,7 @@ class SynthesisAgent:
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
         market_output: MarketResearchOutput,
-    ) -> SynthesisOutput | None:
+    ) -> tuple[SynthesisOutput | None, int, int]:
         competitor_data = json.dumps(
             [c.model_dump() for c in competitor_output.competitors],
             indent=2,
@@ -35,6 +36,8 @@ class SynthesisAgent:
 
         try:
             data = json.loads(response.text)
-            return SynthesisOutput(**data)
-        except (json.JSONDecodeError, Exception):
-            return None
+            return SynthesisOutput(**data), response.input_tokens, response.output_tokens
+        except Exception as e:
+            print(f"[synthesis] Failed to parse LLM response: {e}", file=sys.stderr)
+            print(f"[synthesis] Raw response: {response.text[:500]}", file=sys.stderr)
+            return None, response.input_tokens, response.output_tokens

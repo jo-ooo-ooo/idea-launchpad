@@ -28,6 +28,8 @@ USER_PROMPT_TEMPLATE = """Product idea: {clarified_idea}
 ## Market Research Data
 {market_data}
 
+Valid values — score: integer 1-5. confidence: "high", "medium", or "low". priority: "high", "medium", or "low". recommendation: "go", "cautious-go", or "do-not-proceed".
+
 Produce a synthesis in this exact JSON format:
 {{
     "dimension_scores": [
@@ -35,8 +37,8 @@ Produce a synthesis in this exact JSON format:
             "dimension_name": "Market size",
             "evidence": "What the data says (specific facts with source references)",
             "reasoning": "How this evidence maps to the score",
-            "score": 1-5,
-            "confidence": "high" | "medium" | "low",
+            "score": 4,
+            "confidence": "high",
             "data_gaps": ["What's missing"]
         }}
     ],
@@ -44,11 +46,11 @@ Produce a synthesis in this exact JSON format:
         {{
             "segment_name": "Name",
             "assessment": "Why this segment is promising or not",
-            "priority": "high" | "medium" | "low"
+            "priority": "high"
         }}
     ],
     "insufficient_data_flags": ["Areas where research was too thin to judge"],
-    "recommendation": "go" | "cautious-go" | "do-not-proceed",
+    "recommendation": "go",
     "recommendation_narrative": "Overall reasoning connecting the dimension scores to the recommendation"
 }}
 

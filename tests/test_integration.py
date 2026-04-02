@@ -81,11 +81,25 @@ async def test_full_flow_end_to_end(tmp_path):
 
     async def mock_llm_call(**kwargs):
         nonlocal call_count
-        text = responses[min(call_count, len(responses) - 1)]
+        # Route by system_prompt content so parallel calls get the right response.
+        system_prompt = kwargs.get("system_prompt", "")
+        if "pm clarify" in system_prompt.lower():
+            text = CLARIFICATION_RESPONSE
+        elif "product research planner" in system_prompt.lower():
+            text = RESEARCH_PLAN_RESPONSE
+        elif "competitor research analyst" in system_prompt.lower():
+            text = COMPETITOR_RESPONSE
+        elif "market research analyst" in system_prompt.lower():
+            text = MARKET_RESPONSE
+        elif "synthesis analyst" in system_prompt.lower():
+            text = SYNTHESIS_RESPONSE
+        else:
+            text = responses[min(call_count, len(responses) - 1)]
         call_count += 1
         return LLMResponse(text=text, input_tokens=100, output_tokens=100, model="test")
 
     llm = MagicMock()
+    llm.model = "test-model"
     llm.call = mock_llm_call
 
     search = MagicMock()

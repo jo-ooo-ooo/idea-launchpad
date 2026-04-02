@@ -174,9 +174,13 @@ async def run() -> None:
 
     competitor_output, market_output = await orch.run_research(clarified_idea, research_plan)
 
-    if competitor_output is None or market_output is None:
-        print("ERROR: Research failed. Check logs for details.")
+    if market_output is None:
+        print("ERROR: Market research failed. Check logs for details.")
         return
+
+    if not competitor_output.competitors:
+        print("WARNING: No competitor data was gathered. All competitor lookups failed.")
+        print("Proceeding to synthesis with market data only.\n")
 
     checkpoint.save_checkpoint(session_id, "competitor_research", {
         "output": [c.model_dump() for c in competitor_output.competitors],

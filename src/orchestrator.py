@@ -52,7 +52,12 @@ class Orchestrator:
             wall_clock_seconds=time.time() - start,
             search_count=0,
         )
-        return json.loads(response.text)
+        try:
+            return json.loads(response.text)
+        except json.JSONDecodeError as e:
+            raise RuntimeError(
+                f"Clarification response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
+            ) from e
 
     async def generate_research_plan(self, clarified_idea: str) -> dict:
         start = time.time()
@@ -69,7 +74,12 @@ class Orchestrator:
             wall_clock_seconds=time.time() - start,
             search_count=0,
         )
-        return json.loads(response.text)
+        try:
+            return json.loads(response.text)
+        except json.JSONDecodeError as e:
+            raise RuntimeError(
+                f"Research plan response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
+            ) from e
 
     async def run_research(
         self,
@@ -97,16 +107,16 @@ class Orchestrator:
         market_output,
     ) -> SynthesisOutput | None:
         start = time.time()
-        result = await self.synthesis_agent.synthesize(
+        result, input_tokens, output_tokens = await self.synthesis_agent.synthesize(
             clarified_idea=clarified_idea,
             competitor_output=competitor_output,
             market_output=market_output,
         )
         self.logger.log_agent_run(
             agent_name="synthesis",
-            model="claude-sonnet-4-20250514",
-            input_tokens=0,
-            output_tokens=0,
+            model=self.llm.model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
             wall_clock_seconds=time.time() - start,
             search_count=0,
         )

@@ -157,7 +157,7 @@ async def test_synthesis_agent_produces_output(
     mock_llm_client, sample_competitor_output, sample_market_output
 ):
     agent = SynthesisAgent(llm_client=mock_llm_client)
-    output = await agent.synthesize(
+    output, input_tokens, output_tokens = await agent.synthesize(
         clarified_idea="K-comics translation tool",
         competitor_output=sample_competitor_output,
         market_output=sample_market_output,
@@ -165,6 +165,8 @@ async def test_synthesis_agent_produces_output(
     assert isinstance(output, SynthesisOutput)
     assert len(output.dimension_scores) == 7
     assert output.recommendation == Recommendation.GO
+    assert input_tokens == 2000
+    assert output_tokens == 1500
 
 
 async def test_synthesis_agent_handles_invalid_response(
@@ -175,7 +177,7 @@ async def test_synthesis_agent_handles_invalid_response(
         text="not json", input_tokens=100, output_tokens=50, model="test",
     ))
     agent = SynthesisAgent(llm_client=bad_llm)
-    output = await agent.synthesize(
+    output, input_tokens, output_tokens = await agent.synthesize(
         clarified_idea="Test",
         competitor_output=sample_competitor_output,
         market_output=sample_market_output,

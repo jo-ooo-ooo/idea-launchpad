@@ -1,4 +1,6 @@
+import asyncio
 import json
+import sys
 
 from src.llm_client import LLMClient
 from src.models import CompetitorEntry, CompetitorResearchOutput
@@ -56,7 +58,9 @@ class CompetitorAgent:
         try:
             data = json.loads(response.text)
             return CompetitorEntry(**data)
-        except (json.JSONDecodeError, Exception):
+        except Exception as e:
+            print(f"[competitor] Failed to parse LLM response for {name}: {e}", file=sys.stderr)
+            print(f"[competitor] Raw response: {response.text[:500]}", file=sys.stderr)
             return None
 
     async def research_all(
@@ -64,13 +68,14 @@ class CompetitorAgent:
         competitors: list[dict],
         idea_context: str,
     ) -> CompetitorResearchOutput:
-        entries = []
-        for comp in competitors:
-            entry = await self.research_competitor(
+        tasks = [
+            self.research_competitor(
                 name=comp["name"],
                 category=comp["category"],
                 idea_context=idea_context,
             )
-            if entry is not None:
-                entries.append(entry)
+            for comp in competitors
+        ]
+        results = await asyncio.gather(*tasks)
+        entries = [entry for entry in results if entry is not None]
         return CompetitorResearchOutput(competitors=entries)

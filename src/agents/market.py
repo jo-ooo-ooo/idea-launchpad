@@ -1,4 +1,5 @@
 import json
+import sys
 
 from src.llm_client import LLMClient
 from src.models import MarketResearchOutput
@@ -58,5 +59,7 @@ class MarketAgent:
         try:
             data = json.loads(response.text)
             return MarketResearchOutput(**data)
-        except (json.JSONDecodeError, Exception):
+        except Exception as e:
+            print(f"[market] Failed to parse LLM response: {e}", file=sys.stderr)
+            print(f"[market] Raw response: {response.text[:500]}", file=sys.stderr)
             return None
