@@ -1,6 +1,20 @@
 import pytest
 from pydantic import ValidationError
-from src.models import CompetitorEntry, CompetitorResearchOutput
+from src.models import (
+    CompetitorEntry,
+    CompetitorResearchOutput,
+    UserPainPoint,
+    MarketContext,
+    MarketSizing,
+    UserSegment,
+    RegulatoryLandscape,
+    MarketResearchOutput,
+    ConfidenceLevel,
+    DimensionScore,
+    SegmentSummary,
+    SynthesisOutput,
+    Recommendation,
+)
 
 
 def test_competitor_entry_valid():
@@ -67,16 +81,6 @@ def test_competitor_research_output_valid():
     )
     output = CompetitorResearchOutput(competitors=[entry])
     assert len(output.competitors) == 1
-
-
-from src.models import (
-    UserPainPoint,
-    MarketContext,
-    MarketSizing,
-    UserSegment,
-    RegulatoryLandscape,
-    MarketResearchOutput,
-)
 
 
 def test_user_pain_point_valid():
@@ -160,15 +164,6 @@ def test_market_research_output_valid():
     )
     assert len(output.user_pain_points) == 1
     assert len(output.user_segments) == 1
-
-
-from src.models import (
-    ConfidenceLevel,
-    DimensionScore,
-    SegmentSummary,
-    SynthesisOutput,
-    Recommendation,
-)
 
 
 def test_dimension_score_valid():

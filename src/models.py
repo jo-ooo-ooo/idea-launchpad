@@ -1,6 +1,5 @@
 from __future__ import annotations
 from pydantic import BaseModel, Field
-from typing import Literal
 from enum import Enum
 
 
@@ -116,7 +115,7 @@ class SegmentSummary(BaseModel):
 
 
 class SynthesisOutput(BaseModel):
-    dimension_scores: list[DimensionScore]
+    dimension_scores: list[DimensionScore] = Field(min_length=1)
     segments_summary: list[SegmentSummary]
     insufficient_data_flags: list[str]
     recommendation: Recommendation
