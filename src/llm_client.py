@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import anthropic
 from anthropic import AsyncAnthropic
 
 
@@ -21,12 +22,19 @@ class LLMClient:
         user_prompt: str,
         max_tokens: int = 4096,
     ) -> LLMResponse:
-        response = await self.client.messages.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            system=system_prompt,
-            messages=[{"role": "user", "content": user_prompt}],
-        )
+        try:
+            response = await self.client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}],
+            )
+        except (anthropic.APIError, anthropic.APIConnectionError) as e:
+            raise RuntimeError(f"LLM API call failed: {e}") from e
+
+        if not response.content:
+            raise RuntimeError("LLM returned empty content")
+
         return LLMResponse(
             text=response.content[0].text,
             input_tokens=response.usage.input_tokens,
