@@ -1,0 +1,113 @@
+import asyncio
+import json
+import time
+
+from src.llm_client import LLMClient
+from src.search import SearchClient
+from src.checkpoint import CheckpointManager
+from src.logger import RunLogger
+from src.agents.competitor import CompetitorAgent
+from src.agents.market import MarketAgent
+from src.agents.synthesis import SynthesisAgent
+from src.models import SynthesisOutput
+from src.prompts.clarification import (
+    SYSTEM_PROMPT as CLARIFY_SYSTEM,
+    USER_PROMPT_TEMPLATE as CLARIFY_USER,
+)
+from src.prompts.research_plan import (
+    SYSTEM_PROMPT as PLAN_SYSTEM,
+    USER_PROMPT_TEMPLATE as PLAN_USER,
+)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        llm_client: LLMClient,
+        search_client: SearchClient,
+        checkpoint_mgr: CheckpointManager,
+        logger: RunLogger,
+    ):
+        self.llm = llm_client
+        self.search = search_client
+        self.checkpoint = checkpoint_mgr
+        self.logger = logger
+        self.competitor_agent = CompetitorAgent(llm_client=llm_client, search_client=search_client)
+        self.market_agent = MarketAgent(llm_client=llm_client, search_client=search_client)
+        self.synthesis_agent = SynthesisAgent(llm_client=llm_client)
+        self.session_id: str | None = None
+
+    async def clarify_idea(self, idea: str) -> dict:
+        start = time.time()
+        user_prompt = CLARIFY_USER.format(idea=idea)
+        response = await self.llm.call(
+            system_prompt=CLARIFY_SYSTEM,
+            user_prompt=user_prompt,
+        )
+        self.logger.log_agent_run(
+            agent_name="clarification",
+            model=response.model,
+            input_tokens=response.input_tokens,
+            output_tokens=response.output_tokens,
+            wall_clock_seconds=time.time() - start,
+            search_count=0,
+        )
+        return json.loads(response.text)
+
+    async def generate_research_plan(self, clarified_idea: str) -> dict:
+        start = time.time()
+        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea)
+        response = await self.llm.call(
+            system_prompt=PLAN_SYSTEM,
+            user_prompt=user_prompt,
+        )
+        self.logger.log_agent_run(
+            agent_name="research_plan",
+            model=response.model,
+            input_tokens=response.input_tokens,
+            output_tokens=response.output_tokens,
+            wall_clock_seconds=time.time() - start,
+            search_count=0,
+        )
+        return json.loads(response.text)
+
+    async def run_research(
+        self,
+        clarified_idea: str,
+        research_plan: dict,
+    ) -> tuple:
+        competitor_task = self.competitor_agent.research_all(
+            competitors=research_plan["competitors"],
+            idea_context=clarified_idea,
+        )
+        market_task = self.market_agent.research(
+            clarified_idea=clarified_idea,
+            search_keywords=research_plan["search_keywords"],
+            research_scope=research_plan["research_scope"],
+        )
+        competitor_output, market_output = await asyncio.gather(
+            competitor_task, market_task
+        )
+        return competitor_output, market_output
+
+    async def run_synthesis(
+        self,
+        clarified_idea: str,
+        competitor_output,
+        market_output,
+    ) -> SynthesisOutput | None:
+        start = time.time()
+        result = await self.synthesis_agent.synthesize(
+            clarified_idea=clarified_idea,
+            competitor_output=competitor_output,
+            market_output=market_output,
+        )
+        self.logger.log_agent_run(
+            agent_name="synthesis",
+            model="claude-sonnet-4-20250514",
+            input_tokens=0,
+            output_tokens=0,
+            wall_clock_seconds=time.time() - start,
+            search_count=0,
+        )
+        return result
