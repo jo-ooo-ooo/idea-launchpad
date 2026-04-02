@@ -1,0 +1,97 @@
+import json
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from src.agents.competitor import CompetitorAgent
+from src.models import CompetitorResearchOutput, CompetitorEntry
+from src.llm_client import LLMResponse
+from src.search import SearchResult
+
+
+MOCK_COMPETITOR_JSON = json.dumps({
+    "name": "Webtoon",
+    "category": "direct",
+    "description": "Digital comics platform with translated Korean content",
+    "monetization_model": "Freemium with daily pass and coin system",
+    "key_features": ["Daily free episodes", "Coin unlocks", "Community comments"],
+    "main_user_flow": "Browse → read free daily → unlock with coins",
+    "app_store_rating": {"score": 4.6, "review_count": 500000},
+    "user_pain_points_satisfied": ["Large catalog", "Free daily access"],
+    "user_pain_points_unsatisfied": ["Translation delays", "Coin prices too high"],
+    "source_urls": ["https://example.com/webtoon-review"],
+})
+
+
+@pytest.fixture
+def mock_search_client():
+    client = MagicMock()
+    client.search = AsyncMock(return_value=[
+        SearchResult(
+            title="Webtoon Review",
+            url="https://example.com/webtoon-review",
+            content="Webtoon is a digital comics platform...",
+            score=0.9,
+        ),
+    ])
+    client.fetch_page = AsyncMock(return_value="Detailed Webtoon content here...")
+    return client
+
+
+@pytest.fixture
+def mock_llm_client():
+    client = MagicMock()
+    client.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_COMPETITOR_JSON,
+        input_tokens=500,
+        output_tokens=300,
+        model="claude-sonnet-4-20250514",
+    ))
+    return client
+
+
+async def test_competitor_agent_researches_single(mock_search_client, mock_llm_client):
+    agent = CompetitorAgent(
+        llm_client=mock_llm_client,
+        search_client=mock_search_client,
+    )
+    result = await agent.research_competitor(
+        name="Webtoon",
+        category="direct",
+        idea_context="Screenshot reading tool for K-comics",
+    )
+    assert result.name == "Webtoon"
+    assert result.category == "direct"
+    assert len(result.source_urls) > 0
+
+
+async def test_competitor_agent_research_all(mock_search_client, mock_llm_client):
+    agent = CompetitorAgent(
+        llm_client=mock_llm_client,
+        search_client=mock_search_client,
+    )
+    competitors = [
+        {"name": "Webtoon", "category": "direct"},
+    ]
+    output = await agent.research_all(
+        competitors=competitors,
+        idea_context="Screenshot reading tool for K-comics",
+    )
+    assert isinstance(output, CompetitorResearchOutput)
+    assert len(output.competitors) == 1
+
+
+async def test_competitor_agent_handles_invalid_llm_response(mock_search_client):
+    bad_llm = MagicMock()
+    bad_llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json at all",
+        input_tokens=100,
+        output_tokens=50,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = CompetitorAgent(llm_client=bad_llm, search_client=mock_search_client)
+    result = await agent.research_competitor(
+        name="Webtoon",
+        category="direct",
+        idea_context="Test",
+    )
+    # Should return None for unparseable responses
+    assert result is None
