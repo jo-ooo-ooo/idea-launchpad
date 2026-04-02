@@ -1,0 +1,251 @@
+# src/main.py
+import asyncio
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.config import Config
+from src.llm_client import LLMClient
+from src.search import SearchClient
+from src.checkpoint import CheckpointManager
+from src.logger import RunLogger
+from src.orchestrator import Orchestrator
+from src.models import SynthesisOutput
+
+
+def print_header(text: str) -> None:
+    print(f"\n{'='*60}")
+    print(f"  {text}")
+    print(f"{'='*60}\n")
+
+
+def print_step(step: int, text: str) -> None:
+    print(f"\n--- Step {step}: {text} ---\n")
+
+
+def get_user_choice(prompt: str, options: list[str]) -> str:
+    print(prompt)
+    for i, option in enumerate(options, 1):
+        print(f"  {i}. {option}")
+    while True:
+        choice = input("\nYour choice: ").strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(options):
+            return options[int(choice) - 1]
+        print(f"Please enter a number between 1 and {len(options)}")
+
+
+def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput) -> str:
+    lines = [
+        f"# Idea Launchpad — Synthesis Report",
+        f"",
+        f"**Idea:** {idea}",
+        f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+        f"**Recommendation: {synthesis.recommendation.value.upper()}**",
+        f"",
+        f"## Recommendation",
+        f"",
+        synthesis.recommendation_narrative,
+        f"",
+        f"## Dimension Scores",
+        f"",
+    ]
+    for ds in synthesis.dimension_scores:
+        lines.extend([
+            f"### {ds.dimension_name} — Score: {ds.score}/5 (Confidence: {ds.confidence.value})",
+            f"",
+            f"**Evidence:** {ds.evidence}",
+            f"",
+            f"**Reasoning:** {ds.reasoning}",
+            f"",
+        ])
+        if ds.data_gaps:
+            lines.append(f"**Data gaps:** {', '.join(ds.data_gaps)}")
+            lines.append("")
+
+    if synthesis.segments_summary:
+        lines.extend(["## Segments", ""])
+        for seg in synthesis.segments_summary:
+            lines.append(f"- **{seg.segment_name}** ({seg.priority.value} priority): {seg.assessment}")
+        lines.append("")
+
+    if synthesis.insufficient_data_flags:
+        lines.extend(["## Insufficient Data Flags", ""])
+        for flag in synthesis.insufficient_data_flags:
+            lines.append(f"- {flag}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+async def run() -> None:
+    config = Config()
+
+    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
+    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
+    checkpoint = CheckpointManager(session_dir=config.session_dir)
+    logger = RunLogger(log_dir=config.log_dir, session_id="pending")
+
+    orch = Orchestrator(
+        llm_client=llm,
+        search_client=search,
+        checkpoint_mgr=checkpoint,
+        logger=logger,
+    )
+
+    print_header("Idea Launchpad V1")
+
+    # Step 1: Idea Input
+    print_step(1, "Idea Input & Clarification")
+    idea = input("Enter your product idea:\n> ").strip()
+    if not idea:
+        print("No idea entered. Exiting.")
+        return
+
+    session_id = checkpoint.create_session(idea)
+    logger.session_id = session_id
+    print(f"\nSession: {session_id}")
+
+    # Clarify
+    print("\nAnalyzing your idea...")
+    clarification = await orch.clarify_idea(idea)
+
+    if clarification["is_clear"]:
+        print(f"\nYour idea is clear: {idea}")
+        clarified_idea = idea
+    else:
+        print(f"\nYour idea could be interpreted in multiple ways:")
+        interps = clarification["interpretations"]
+        options = [f"{i['label']}: {i['description']}" for i in interps]
+        options.append("Use my original idea as-is")
+        options.append("Let me rewrite it")
+
+        choice = get_user_choice("\nWhich interpretation?", options)
+        if choice == "Let me rewrite it":
+            clarified_idea = input("\nRewrite your idea:\n> ").strip()
+        elif choice == "Use my original idea as-is":
+            clarified_idea = idea
+        else:
+            clarified_idea = choice
+
+    checkpoint.save_checkpoint(session_id, "clarification", {
+        "original_idea": idea,
+        "clarified_idea": clarified_idea,
+        "clarification_result": clarification,
+    })
+    print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+
+    # Step 2: Research Plan
+    print_step(2, "Research Plan")
+    print("Generating research plan...")
+    research_plan = await orch.generate_research_plan(clarified_idea)
+
+    print("\nProposed competitors:")
+    for c in research_plan["competitors"]:
+        print(f"  - {c['name']} ({c['category']}): {c['why_included']}")
+
+    print(f"\nResearch scope: {research_plan['research_scope']['geography']}")
+    print(f"Segments to explore: {', '.join(research_plan['research_scope']['segments_to_explore'])}")
+
+    confirm = input("\nProceed with this plan? (yes / edit competitors / no): ").strip().lower()
+    if confirm == "no":
+        print("Exiting.")
+        return
+    elif confirm == "edit competitors":
+        print("Enter competitor names (comma-separated) to add:")
+        new_comps = input("> ").strip()
+        if new_comps:
+            for name in new_comps.split(","):
+                name = name.strip()
+                if name:
+                    research_plan["competitors"].append({
+                        "name": name,
+                        "category": "direct",
+                        "why_included": "User-added",
+                    })
+
+    checkpoint.save_checkpoint(session_id, "research_plan", research_plan)
+    print(f"\n[Checkpoint 2 saved] Research plan confirmed.")
+
+    # Step 3: Research Execution
+    print_step(3, "Research Execution")
+    print("Running competitor and market research in parallel...")
+    print("(This may take a few minutes)\n")
+
+    competitor_output, market_output = await orch.run_research(clarified_idea, research_plan)
+
+    if competitor_output is None or market_output is None:
+        print("ERROR: Research failed. Check logs for details.")
+        return
+
+    checkpoint.save_checkpoint(session_id, "competitor_research", {
+        "output": [c.model_dump() for c in competitor_output.competitors],
+    })
+    checkpoint.save_checkpoint(session_id, "market_research", {
+        "output": market_output.model_dump(),
+    })
+
+    comp_count = len(competitor_output.competitors)
+    pain_count = len(market_output.user_pain_points)
+    seg_count = len(market_output.user_segments)
+    print(f"Research complete: {comp_count} competitors, {pain_count} pain points, {seg_count} segments found.")
+
+    # Step 4: Synthesis
+    print_step(4, "Synthesis")
+    print("Synthesizing findings...")
+
+    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output)
+    if synthesis is None:
+        print("ERROR: Synthesis failed. Check logs for details.")
+        return
+
+    checkpoint.save_checkpoint(session_id, "synthesis", {
+        "output": synthesis.model_dump(),
+    })
+
+    # Display results
+    print_header(f"RECOMMENDATION: {synthesis.recommendation.value.upper()}")
+    print(synthesis.recommendation_narrative)
+    print()
+
+    for ds in synthesis.dimension_scores:
+        print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
+    print()
+
+    # Checkpoint 3: User reviews
+    if synthesis.recommendation.value == "do-not-proceed":
+        print("The analysis recommends NOT proceeding with this idea.")
+        choice = get_user_choice(
+            "\nWhat would you like to do?",
+            ["Save report & exit", "Revise idea and re-run"],
+        )
+        if choice == "Revise idea and re-run":
+            print("\nYou can re-run the tool with a modified idea.")
+            print(f"Your session is saved: {session_id}")
+            return
+
+    # Export
+    export = input("\nSave full report as markdown? (yes/no): ").strip().lower()
+    if export == "yes":
+        md = format_synthesis_markdown(clarified_idea, synthesis)
+        output_path = Path(f"sessions/{session_id}/report.md")
+        output_path.write_text(md)
+        print(f"Report saved to {output_path}")
+
+    # Show session totals
+    totals = logger.get_session_totals()
+    print(f"\nSession stats:")
+    print(f"  Total tokens: {totals['total_input_tokens'] + totals['total_output_tokens']}")
+    print(f"  Total searches: {totals['total_search_count']}")
+    print(f"  Total time: {totals.get('total_wall_clock_seconds', 0):.1f}s")
+
+    print(f"\nSession ID: {session_id}")
+    print("Done.")
+
+
+def main():
+    asyncio.run(run())
+
+
+if __name__ == "__main__":
+    main()
