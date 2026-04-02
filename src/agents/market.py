@@ -1,0 +1,62 @@
+import json
+
+from src.llm_client import LLMClient
+from src.models import MarketResearchOutput
+from src.search import SearchClient
+from src.prompts.market import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
+
+
+class MarketAgent:
+    def __init__(self, llm_client: LLMClient, search_client: SearchClient):
+        self.llm = llm_client
+        self.search = search_client
+
+    async def research(
+        self,
+        clarified_idea: str,
+        search_keywords: dict,
+        research_scope: dict,
+    ) -> MarketResearchOutput | None:
+        # Run all keyword searches
+        all_results = []
+        for category, keywords in search_keywords.items():
+            for keyword in keywords:
+                results = await self.search.search(keyword, max_results=5)
+                all_results.extend(results)
+
+        # Deduplicate and fetch top pages
+        seen_urls = set()
+        unique_results = []
+        for r in sorted(all_results, key=lambda r: r.score, reverse=True):
+            if r.url not in seen_urls:
+                seen_urls.add(r.url)
+                unique_results.append(r)
+
+        top_urls = [r.url for r in unique_results[:5]]
+        page_contents = []
+        for url in top_urls:
+            content = await self.search.fetch_page(url)
+            if content:
+                page_contents.append(f"[{url}]\n{content[:3000]}")
+
+        search_text = "\n\n---\n\n".join(
+            [f"**{r.title}** ({r.url})\n{r.content}" for r in unique_results[:15]]
+            + page_contents
+        )
+
+        user_prompt = USER_PROMPT_TEMPLATE.format(
+            clarified_idea=clarified_idea,
+            research_scope=json.dumps(research_scope, indent=2),
+            search_results=search_text,
+        )
+
+        response = await self.llm.call(
+            system_prompt=SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+        )
+
+        try:
+            data = json.loads(response.text)
+            return MarketResearchOutput(**data)
+        except (json.JSONDecodeError, Exception):
+            return None
