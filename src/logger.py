@@ -35,7 +35,10 @@ class RunLogger:
         log_path = self.log_dir / f"{self.session_id}.jsonl"
         if not log_path.exists():
             return {"total_input_tokens": 0, "total_output_tokens": 0, "total_search_count": 0}
-        entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+        content = log_path.read_text().strip()
+        if not content:
+            return {"total_input_tokens": 0, "total_output_tokens": 0, "total_search_count": 0}
+        entries = [json.loads(line) for line in content.split("\n")]
         return {
             "total_input_tokens": sum(e["input_tokens"] for e in entries),
             "total_output_tokens": sum(e["output_tokens"] for e in entries),
