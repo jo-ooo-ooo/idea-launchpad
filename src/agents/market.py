@@ -40,8 +40,9 @@ class MarketAgent:
             if content:
                 page_contents.append(f"[{url}]\n{content[:3000]}")
 
+        fetched_urls = set(top_urls)
         search_text = "\n\n---\n\n".join(
-            [f"**{r.title}** ({r.url})\n{r.content}" for r in unique_results[:15]]
+            [f"**{r.title}** ({r.url})\n{r.content}" for r in unique_results[:15] if r.url not in fetched_urls]
             + page_contents
         )
 
