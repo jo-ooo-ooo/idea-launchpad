@@ -1,0 +1,183 @@
+import json
+import pytest
+from unittest.mock import AsyncMock, MagicMock
+from src.agents.synthesis import SynthesisAgent
+from src.models import (
+    CompetitorResearchOutput,
+    CompetitorEntry,
+    MarketResearchOutput,
+    UserPainPoint,
+    MarketContext,
+    MarketSizing,
+    UserSegment,
+    RegulatoryLandscape,
+    SynthesisOutput,
+    Recommendation,
+)
+from src.llm_client import LLMResponse
+
+
+MOCK_SYNTHESIS_JSON = json.dumps({
+    "dimension_scores": [
+        {
+            "dimension_name": "Market size",
+            "evidence": "TAM $15B from Statista, SAM $3B",
+            "reasoning": "Large addressable market with growth",
+            "score": 4,
+            "confidence": "high",
+            "data_gaps": [],
+        },
+        {
+            "dimension_name": "Market growth",
+            "evidence": "K-content growing 25% YoY",
+            "reasoning": "Strong growth trajectory",
+            "score": 5,
+            "confidence": "medium",
+            "data_gaps": ["No primary growth data"],
+        },
+        {
+            "dimension_name": "Competition intensity",
+            "evidence": "Webtoon dominates, few translation tools",
+            "reasoning": "Low direct competition for translation",
+            "score": 4,
+            "confidence": "high",
+            "data_gaps": [],
+        },
+        {
+            "dimension_name": "Unmet pain points (opportunity gap)",
+            "evidence": "Reddit users complain about translation quality",
+            "reasoning": "Clear unmet need",
+            "score": 4,
+            "confidence": "medium",
+            "data_gaps": ["Limited to Reddit data"],
+        },
+        {
+            "dimension_name": "Regulatory risk",
+            "evidence": "DMCA applies, AI translation status unclear",
+            "reasoning": "Moderate risk, manageable",
+            "score": 3,
+            "confidence": "low",
+            "data_gaps": ["AI translation legal precedent missing"],
+        },
+        {
+            "dimension_name": "Segment clarity",
+            "evidence": "Power readers and casual readers identified",
+            "reasoning": "Segments are distinct and actionable",
+            "score": 4,
+            "confidence": "medium",
+            "data_gaps": [],
+        },
+        {
+            "dimension_name": "Market timing (why now)",
+            "evidence": "OCR + LLM improving, K-content surging",
+            "reasoning": "Technology and culture converging",
+            "score": 5,
+            "confidence": "high",
+            "data_gaps": [],
+        },
+    ],
+    "segments_summary": [
+        {
+            "segment_name": "Power readers",
+            "assessment": "Most promising — high willingness to pay",
+            "priority": "high",
+        }
+    ],
+    "insufficient_data_flags": ["Pricing sensitivity"],
+    "recommendation": "go",
+    "recommendation_narrative": "Strong market timing with clear unmet need",
+})
+
+
+@pytest.fixture
+def sample_competitor_output():
+    return CompetitorResearchOutput(competitors=[
+        CompetitorEntry(
+            name="Webtoon",
+            category="direct",
+            description="Digital comics platform",
+            monetization_model="Freemium",
+            key_features=["Daily free episodes"],
+            main_user_flow="Browse → read → unlock",
+            app_store_rating=None,
+            user_pain_points_satisfied=["Large catalog"],
+            user_pain_points_unsatisfied=["Translation delays"],
+            source_urls=["https://example.com"],
+        )
+    ])
+
+
+@pytest.fixture
+def sample_market_output():
+    return MarketResearchOutput(
+        user_pain_points=[UserPainPoint(
+            pain_point="Can't read untranslated comics",
+            source_description="Reddit",
+            source_url="https://reddit.com/test",
+        )],
+        market_context=MarketContext(
+            technology_shifts=["OCR improving"],
+            regulatory_changes=[],
+            cultural_behavioral_trends=["K-content growing"],
+            platform_ecosystem_changes=[],
+            macro_conditions=[],
+        ),
+        market_sizing=MarketSizing(
+            tam="$15B", sam="$3B", som="$150M", target_geography="US",
+        ),
+        user_segments=[UserSegment(
+            segment_name="Power readers",
+            description="Read 10+ series",
+            estimated_relative_size="small",
+            primary_pain_point="Not enough content",
+            distinguishing_behavior="Multi-platform",
+        )],
+        regulatory_landscape=RegulatoryLandscape(
+            key_regulations=["DMCA"],
+            risks=["Copyright"],
+            uncertainty_flags=["AI translation"],
+        ),
+        source_urls=["https://reddit.com/test"],
+    )
+
+
+@pytest.fixture
+def mock_llm_client():
+    client = MagicMock()
+    client.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_SYNTHESIS_JSON,
+        input_tokens=2000,
+        output_tokens=1500,
+        model="claude-sonnet-4-20250514",
+    ))
+    return client
+
+
+async def test_synthesis_agent_produces_output(
+    mock_llm_client, sample_competitor_output, sample_market_output
+):
+    agent = SynthesisAgent(llm_client=mock_llm_client)
+    output = await agent.synthesize(
+        clarified_idea="K-comics translation tool",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+    )
+    assert isinstance(output, SynthesisOutput)
+    assert len(output.dimension_scores) == 7
+    assert output.recommendation == Recommendation.GO
+
+
+async def test_synthesis_agent_handles_invalid_response(
+    sample_competitor_output, sample_market_output
+):
+    bad_llm = MagicMock()
+    bad_llm.call = AsyncMock(return_value=LLMResponse(
+        text="not json", input_tokens=100, output_tokens=50, model="test",
+    ))
+    agent = SynthesisAgent(llm_client=bad_llm)
+    output = await agent.synthesize(
+        clarified_idea="Test",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+    )
+    assert output is None
