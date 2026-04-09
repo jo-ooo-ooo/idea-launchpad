@@ -78,6 +78,130 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput) -> str:
     return "\n".join(lines)
 
 
+async def resume(
+    state,
+    orch,
+    checkpoint,
+    logger,
+) -> None:
+    session_id = state.session_id
+    clarified_idea = None
+    research_plan = None
+
+    # Step 1: Clarification
+    if "clarification" in state.data:
+        clarified_idea = state.data["clarification"]["clarified_idea"]
+        print(f"\n[Skipping clarification — already done]")
+        print(f"Idea: {clarified_idea}")
+    else:
+        print_step(1, "Idea Input & Clarification")
+        idea = state.original_idea
+        print(f"Original idea: {idea}\n")
+        print("Analyzing your idea...")
+        clarification = await orch.clarify_idea(idea)
+        if clarification["is_clear"]:
+            clarified_idea = idea
+        else:
+            interps = clarification["interpretations"]
+            options = [f"{i['label']}: {i['description']}" for i in interps]
+            options.append("Use my original idea as-is")
+            options.append("Let me rewrite it")
+            choice = get_user_choice("\nWhich interpretation?", options)
+            if choice == "Let me rewrite it":
+                clarified_idea = input("\nRewrite your idea:\n> ").strip()
+            elif choice == "Use my original idea as-is":
+                clarified_idea = idea
+            else:
+                clarified_idea = choice
+        checkpoint.save_checkpoint(session_id, "clarification", {
+            "original_idea": idea,
+            "clarified_idea": clarified_idea,
+            "clarification_result": clarification,
+        })
+        print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+
+    # Step 2: Research Plan
+    if "research_plan" in state.data:
+        research_plan = state.data["research_plan"]
+        print(f"\n[Skipping research plan — already done]")
+        print(f"Competitors: {[c['name'] for c in research_plan['competitors']]}")
+    else:
+        print_step(2, "Research Plan")
+        print("Generating research plan...")
+        research_plan = await orch.generate_research_plan(clarified_idea)
+        print("\nProposed competitors:")
+        for c in research_plan["competitors"]:
+            print(f"  - {c['name']} ({c['category']}): {c['why_included']}")
+        confirm = input("\nProceed with this plan? (yes / no): ").strip().lower()
+        if confirm == "no":
+            print("Exiting.")
+            return
+        checkpoint.save_checkpoint(session_id, "research_plan", research_plan)
+        print(f"\n[Checkpoint 2 saved] Research plan confirmed.")
+
+    # Step 3: Research Execution
+    if "competitor_research" in state.data and "market_research" in state.data:
+        print(f"\n[Skipping research — already done]")
+        from src.models import CompetitorResearchOutput, CompetitorEntry, MarketResearchOutput
+        competitor_output = CompetitorResearchOutput(
+            competitors=[CompetitorEntry(**c) for c in state.data["competitor_research"]["output"]]
+        )
+        market_output = MarketResearchOutput(**state.data["market_research"]["output"])
+    else:
+        print_step(3, "Research Execution")
+        print("Running competitor and market research in parallel...")
+        print("(This may take a few minutes)\n")
+        competitor_output, market_output = await orch.run_research(clarified_idea, research_plan)
+        if market_output is None:
+            print("ERROR: Market research failed. Check logs for details.")
+            return
+        checkpoint.save_checkpoint(session_id, "competitor_research", {
+            "output": [c.model_dump() for c in competitor_output.competitors],
+        })
+        checkpoint.save_checkpoint(session_id, "market_research", {
+            "output": market_output.model_dump(),
+        })
+        print(f"Research complete: {len(competitor_output.competitors)} competitors, "
+              f"{len(market_output.user_pain_points)} pain points found.")
+
+    # Step 4: Synthesis
+    if "synthesis" in state.data:
+        print(f"\n[Skipping synthesis — already done]")
+        print("Session was already fully completed.")
+        return
+
+    print_step(4, "Synthesis")
+    print("Synthesizing findings...")
+    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output)
+    if synthesis is None:
+        print("ERROR: Synthesis failed. Check logs for details.")
+        return
+    checkpoint.save_checkpoint(session_id, "synthesis", {"output": synthesis.model_dump()})
+
+    print_header(f"RECOMMENDATION: {synthesis.recommendation.value.upper()}")
+    print(synthesis.recommendation_narrative)
+    print()
+    for ds in synthesis.dimension_scores:
+        print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
+    print()
+
+    export = input("\nSave full report as markdown? (yes/no): ").strip().lower()
+    if export == "yes":
+        from pathlib import Path
+        md = format_synthesis_markdown(clarified_idea, synthesis)
+        output_path = Path(f"sessions/{session_id}/report.md")
+        output_path.write_text(md)
+        print(f"Report saved to {output_path}")
+
+    totals = logger.get_session_totals()
+    print(f"\nSession stats:")
+    print(f"  Total tokens: {totals['total_input_tokens'] + totals['total_output_tokens']}")
+    print(f"  Total searches: {totals['total_search_count']}")
+    print(f"  Total time: {totals.get('total_wall_clock_seconds', 0):.1f}s")
+    print(f"\nSession ID: {session_id}")
+    print("Done.")
+
+
 async def run() -> None:
     config = Config()
 
@@ -248,7 +372,54 @@ async def run() -> None:
 
 
 def main():
-    asyncio.run(run())
+    from src.config import Config
+    from src.llm_client import LLMClient
+    from src.search import SearchClient
+    from src.checkpoint import CheckpointManager
+    from src.logger import RunLogger
+    from src.orchestrator import Orchestrator
+
+    config = Config()
+    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
+    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
+    checkpoint = CheckpointManager(session_dir=config.session_dir)
+
+    # Check for incomplete sessions
+    incomplete = [
+        s for s in checkpoint.list_sessions()
+        if s["current_step"] != "synthesis"
+    ]
+
+    chosen_session = None
+    if incomplete:
+        print("\nIncomplete sessions found:")
+        for i, s in enumerate(incomplete, 1):
+            print(f"  {i}. {s['session_id']} — \"{s['original_idea']}\" (stopped at: {s['current_step']})")
+        print()
+        choice = input("Resume a session? Enter number, or press Enter to start fresh: ").strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(incomplete):
+            chosen_session = incomplete[int(choice) - 1]["session_id"]
+
+    if chosen_session:
+        state = checkpoint.load_session(chosen_session)
+        logger = RunLogger(log_dir=config.log_dir, session_id=chosen_session)
+        orch = Orchestrator(
+            llm_client=llm,
+            search_client=search,
+            checkpoint_mgr=checkpoint,
+            logger=logger,
+        )
+        print(f"\nResuming session: {chosen_session}")
+        asyncio.run(resume(state, orch, checkpoint, logger))
+    else:
+        logger = RunLogger(log_dir=config.log_dir, session_id="pending")
+        orch = Orchestrator(
+            llm_client=llm,
+            search_client=search,
+            checkpoint_mgr=checkpoint,
+            logger=logger,
+        )
+        asyncio.run(run())
 
 
 if __name__ == "__main__":
