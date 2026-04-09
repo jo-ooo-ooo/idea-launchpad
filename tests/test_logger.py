@@ -47,3 +47,38 @@ def test_get_session_totals(tmp_log_dir):
     assert totals["total_input_tokens"] == 1300
     assert totals["total_output_tokens"] == 3200
     assert totals["total_search_count"] == 8
+
+
+def test_log_error_writes_to_jsonl(tmp_log_dir):
+    logger = RunLogger(log_dir=str(tmp_log_dir), session_id="test-session")
+    logger.log_error(
+        agent_name="research_plan",
+        error_message="JSONDecodeError: Expecting value",
+        raw_response="```json\n{incomplete...",
+    )
+    log_path = tmp_log_dir / "test-session.jsonl"
+    assert log_path.exists()
+    entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+    assert len(entries) == 1
+    assert entries[0]["type"] == "error"
+    assert entries[0]["agent_name"] == "research_plan"
+    assert entries[0]["error_message"] == "JSONDecodeError: Expecting value"
+    assert "```json" in entries[0]["raw_response"]
+
+
+def test_log_agent_run_has_success_type(tmp_log_dir):
+    logger = RunLogger(log_dir=str(tmp_log_dir), session_id="test-session")
+    logger.log_agent_run("competitor", "claude-sonnet-4-20250514", 500, 1200, 12.5, 3)
+    log_path = tmp_log_dir / "test-session.jsonl"
+    entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+    assert entries[0]["type"] == "success"
+
+
+def test_get_session_totals_ignores_error_entries(tmp_log_dir):
+    logger = RunLogger(log_dir=str(tmp_log_dir), session_id="test-session")
+    logger.log_agent_run("competitor", "claude-sonnet-4-20250514", 500, 1200, 12.5, 3)
+    logger.log_error("market", "parse failed", "raw text here")
+    totals = logger.get_session_totals()
+    # Only the success entry should count toward token totals
+    assert totals["total_input_tokens"] == 500
+    assert totals["total_output_tokens"] == 1200
