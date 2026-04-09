@@ -33,9 +33,9 @@ class Orchestrator:
         self.search = search_client
         self.checkpoint = checkpoint_mgr
         self.logger = logger
-        self.competitor_agent = CompetitorAgent(llm_client=llm_client, search_client=search_client)
-        self.market_agent = MarketAgent(llm_client=llm_client, search_client=search_client)
-        self.synthesis_agent = SynthesisAgent(llm_client=llm_client)
+        self.competitor_agent = CompetitorAgent(llm_client=llm_client, search_client=search_client, logger=logger)
+        self.market_agent = MarketAgent(llm_client=llm_client, search_client=search_client, logger=logger)
+        self.synthesis_agent = SynthesisAgent(llm_client=llm_client, logger=logger)
         self.session_id: str | None = None
 
     async def clarify_idea(self, idea: str) -> dict:
@@ -56,6 +56,11 @@ class Orchestrator:
         try:
             return parse_json(response.text)
         except json.JSONDecodeError as e:
+            self.logger.log_error(
+                agent_name="clarification",
+                error_message=f"Clarification response was not valid JSON: {e}",
+                raw_response=response.text,
+            )
             raise RuntimeError(
                 f"Clarification response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
             ) from e
@@ -78,6 +83,11 @@ class Orchestrator:
         try:
             return parse_json(response.text)
         except json.JSONDecodeError as e:
+            self.logger.log_error(
+                agent_name="research_plan",
+                error_message=f"Research plan response was not valid JSON: {e}",
+                raw_response=response.text,
+            )
             raise RuntimeError(
                 f"Research plan response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
             ) from e

@@ -91,3 +91,16 @@ async def test_generate_research_plan(mock_deps):
     plan = await orch.generate_research_plan("K-comics translation tool")
     assert len(plan["competitors"]) == 1
     assert plan["competitors"][0]["name"] == "Webtoon"
+
+
+async def test_orchestrator_logs_error_on_bad_clarification(mock_deps):
+    mock_deps["llm_client"].call = AsyncMock(return_value=LLMResponse(
+        text="not valid json",
+        input_tokens=100,
+        output_tokens=50,
+        model="claude-sonnet-4-20250514",
+    ))
+    orch = Orchestrator(**mock_deps)
+    with pytest.raises(RuntimeError, match="not valid JSON"):
+        await orch.clarify_idea("Some idea")
+    mock_deps["logger"].log_error.assert_called_once()
