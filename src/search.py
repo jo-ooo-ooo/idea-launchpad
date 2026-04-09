@@ -18,6 +18,7 @@ class SearchClient:
         self.max_results = max_results
 
     async def search(self, query: str, max_results: int | None = None) -> list[SearchResult]:
+        query = query[:400]
         response = await self.client.search(
             query=query,
             max_results=max_results or self.max_results,
