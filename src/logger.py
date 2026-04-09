@@ -63,5 +63,5 @@ class RunLogger:
             "total_output_tokens": sum(e["output_tokens"] for e in entries),
             "total_search_count": sum(e["search_count"] for e in entries),
             "total_wall_clock_seconds": sum(e["wall_clock_seconds"] for e in entries),
-            "entries": all_entries,
+            "entries": all_entries,  # mixed: success entries have token fields, error entries have error_message/raw_response
         }

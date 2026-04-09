@@ -82,3 +82,13 @@ def test_get_session_totals_ignores_error_entries(tmp_log_dir):
     # Only the success entry should count toward token totals
     assert totals["total_input_tokens"] == 500
     assert totals["total_output_tokens"] == 1200
+
+
+def test_get_session_totals_entries_contains_all_types(tmp_log_dir):
+    logger = RunLogger(log_dir=str(tmp_log_dir), session_id="test-session")
+    logger.log_agent_run("competitor", "claude-sonnet-4-20250514", 500, 1200, 12.5, 3)
+    logger.log_error("market", "parse failed", "raw text")
+    totals = logger.get_session_totals()
+    assert len(totals["entries"]) == 2
+    types = {e["type"] for e in totals["entries"]}
+    assert types == {"success", "error"}
