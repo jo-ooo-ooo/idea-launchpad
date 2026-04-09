@@ -1,14 +1,31 @@
 import json
+import re
 import sys
+from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
 from src.models import CompetitorResearchOutput, MarketResearchOutput, SynthesisOutput
 from src.prompts.synthesis import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 
+if TYPE_CHECKING:
+    from src.logger import RunLogger
+
+
+def _parse_json(text: str) -> any:
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+    return json.loads(text.strip())
+
 
 class SynthesisAgent:
-    def __init__(self, llm_client: LLMClient):
+    def __init__(
+        self,
+        llm_client: LLMClient,
+        logger: "RunLogger | None" = None,
+    ):
         self.llm = llm_client
+        self.logger = logger
 
     async def synthesize(
         self,
@@ -35,9 +52,16 @@ class SynthesisAgent:
         )
 
         try:
-            data = json.loads(response.text)
+            data = _parse_json(response.text)
             return SynthesisOutput(**data), response.input_tokens, response.output_tokens
         except Exception as e:
-            print(f"[synthesis] Failed to parse LLM response: {e}", file=sys.stderr)
-            print(f"[synthesis] Raw response: {response.text[:500]}", file=sys.stderr)
+            error_msg = f"Failed to parse LLM response: {e}"
+            if self.logger:
+                self.logger.log_error(
+                    agent_name="synthesis",
+                    error_message=error_msg,
+                    raw_response=response.text,
+                )
+            else:
+                print(f"[synthesis] {error_msg}", file=sys.stderr)
             return None, response.input_tokens, response.output_tokens

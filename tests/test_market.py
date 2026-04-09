@@ -5,6 +5,7 @@ from src.agents.market import MarketAgent
 from src.models import MarketResearchOutput
 from src.llm_client import LLMResponse
 from src.search import SearchResult
+from src.logger import RunLogger
 
 
 MOCK_MARKET_JSON = json.dumps({
@@ -105,3 +106,28 @@ async def test_market_agent_handles_invalid_llm_response(mock_search_client):
         research_scope={"geography": "US", "segments_to_explore": [], "regulatory_areas": [], "time_horizon": "2025"},
     )
     assert output is None
+
+
+async def test_market_agent_logs_error_on_invalid_response(tmp_path):
+    bad_llm = MagicMock()
+    bad_llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json",
+        input_tokens=100,
+        output_tokens=50,
+        model="claude-sonnet-4-20250514",
+    ))
+    mock_search = MagicMock()
+    mock_search.search = AsyncMock(return_value=[])
+    mock_search.fetch_page = AsyncMock(return_value="")
+    logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="test")
+    agent = MarketAgent(llm_client=bad_llm, search_client=mock_search, logger=logger)
+    result = await agent.research(
+        clarified_idea="Test idea",
+        search_keywords={"market_trends": ["test keyword"]},
+        research_scope={"geography": "US", "segments_to_explore": [], "regulatory_areas": [], "time_horizon": "2024"},
+    )
+    assert result is None
+    log_path = tmp_path / "logs" / "test.jsonl"
+    entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+    assert entries[0]["type"] == "error"
+    assert entries[0]["agent_name"] == "market"

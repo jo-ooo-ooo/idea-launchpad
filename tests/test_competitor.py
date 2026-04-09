@@ -5,6 +5,7 @@ from src.agents.competitor import CompetitorAgent
 from src.models import CompetitorResearchOutput, CompetitorEntry
 from src.llm_client import LLMResponse
 from src.search import SearchResult
+from src.logger import RunLogger
 
 
 MOCK_COMPETITOR_JSON = json.dumps({
@@ -95,3 +96,26 @@ async def test_competitor_agent_handles_invalid_llm_response(mock_search_client)
     )
     # Should return None for unparseable responses
     assert result is None
+
+
+async def test_competitor_agent_logs_error_on_invalid_response(mock_search_client, tmp_path):
+    bad_llm = MagicMock()
+    bad_llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json at all",
+        input_tokens=100,
+        output_tokens=50,
+        model="claude-sonnet-4-20250514",
+    ))
+    logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="test")
+    agent = CompetitorAgent(llm_client=bad_llm, search_client=mock_search_client, logger=logger)
+    result = await agent.research_competitor(
+        name="Webtoon",
+        category="direct",
+        idea_context="Test",
+    )
+    assert result is None
+    log_path = tmp_path / "logs" / "test.jsonl"
+    entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+    assert entries[0]["type"] == "error"
+    assert entries[0]["agent_name"] == "competitor"
+    assert "not valid json" in entries[0]["raw_response"]

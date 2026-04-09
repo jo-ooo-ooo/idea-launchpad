@@ -1,17 +1,35 @@
 import asyncio
 import json
+import re
 import sys
+from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
 from src.models import CompetitorEntry, CompetitorResearchOutput
 from src.search import SearchClient
 from src.prompts.competitor import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 
+if TYPE_CHECKING:
+    from src.logger import RunLogger
+
+
+def _parse_json(text: str) -> any:
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+    return json.loads(text.strip())
+
 
 class CompetitorAgent:
-    def __init__(self, llm_client: LLMClient, search_client: SearchClient):
+    def __init__(
+        self,
+        llm_client: LLMClient,
+        search_client: SearchClient,
+        logger: "RunLogger | None" = None,
+    ):
         self.llm = llm_client
         self.search = search_client
+        self.logger = logger
 
     async def research_competitor(
         self,
@@ -56,11 +74,18 @@ class CompetitorAgent:
         )
 
         try:
-            data = json.loads(response.text)
+            data = _parse_json(response.text)
             return CompetitorEntry(**data)
         except Exception as e:
-            print(f"[competitor] Failed to parse LLM response for {name}: {e}", file=sys.stderr)
-            print(f"[competitor] Raw response: {response.text[:500]}", file=sys.stderr)
+            error_msg = f"Failed to parse LLM response for {name}: {e}"
+            if self.logger:
+                self.logger.log_error(
+                    agent_name="competitor",
+                    error_message=error_msg,
+                    raw_response=response.text,
+                )
+            else:
+                print(f"[competitor] {error_msg}", file=sys.stderr)
             return None
 
     async def research_all(

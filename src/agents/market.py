@@ -1,16 +1,34 @@
 import json
+import re
 import sys
+from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
 from src.models import MarketResearchOutput
 from src.search import SearchClient
 from src.prompts.market import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 
+if TYPE_CHECKING:
+    from src.logger import RunLogger
+
+
+def _parse_json(text: str) -> any:
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text)
+    text = re.sub(r"\s*```$", "", text)
+    return json.loads(text.strip())
+
 
 class MarketAgent:
-    def __init__(self, llm_client: LLMClient, search_client: SearchClient):
+    def __init__(
+        self,
+        llm_client: LLMClient,
+        search_client: SearchClient,
+        logger: "RunLogger | None" = None,
+    ):
         self.llm = llm_client
         self.search = search_client
+        self.logger = logger
 
     async def research(
         self,
@@ -58,9 +76,16 @@ class MarketAgent:
         )
 
         try:
-            data = json.loads(response.text)
+            data = _parse_json(response.text)
             return MarketResearchOutput(**data)
         except Exception as e:
-            print(f"[market] Failed to parse LLM response: {e}", file=sys.stderr)
-            print(f"[market] Raw response: {response.text[:500]}", file=sys.stderr)
+            error_msg = f"Failed to parse LLM response: {e}"
+            if self.logger:
+                self.logger.log_error(
+                    agent_name="market",
+                    error_message=error_msg,
+                    raw_response=response.text,
+                )
+            else:
+                print(f"[market] {error_msg}", file=sys.stderr)
             return None

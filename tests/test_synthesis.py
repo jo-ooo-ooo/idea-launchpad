@@ -15,6 +15,7 @@ from src.models import (
     Recommendation,
 )
 from src.llm_client import LLMResponse
+from src.logger import RunLogger
 
 
 MOCK_SYNTHESIS_JSON = json.dumps({
@@ -183,3 +184,42 @@ async def test_synthesis_agent_handles_invalid_response(
         market_output=sample_market_output,
     )
     assert output is None
+
+
+async def test_synthesis_agent_logs_error_on_invalid_response(tmp_path):
+    bad_llm = MagicMock()
+    bad_llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json",
+        input_tokens=100,
+        output_tokens=50,
+        model="claude-sonnet-4-20250514",
+    ))
+    logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="test")
+    agent = SynthesisAgent(llm_client=bad_llm, logger=logger)
+    result, _, _ = await agent.synthesize(
+        clarified_idea="Test idea",
+        competitor_output=CompetitorResearchOutput(competitors=[]),
+        market_output=MarketResearchOutput(
+            user_pain_points=[],
+            market_context=MarketContext(
+                technology_shifts=[],
+                regulatory_changes=[],
+                cultural_behavioral_trends=[],
+                platform_ecosystem_changes=[],
+                macro_conditions=[],
+            ),
+            market_sizing=MarketSizing(
+                tam="$0", sam="$0", som="$0", target_geography="US",
+            ),
+            user_segments=[],
+            regulatory_landscape=RegulatoryLandscape(
+                key_regulations=[], risks=[], uncertainty_flags=[],
+            ),
+            source_urls=[],
+        ),
+    )
+    assert result is None
+    log_path = tmp_path / "logs" / "test.jsonl"
+    entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
+    assert entries[0]["type"] == "error"
+    assert entries[0]["agent_name"] == "synthesis"
