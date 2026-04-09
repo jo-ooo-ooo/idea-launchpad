@@ -1,21 +1,14 @@
 import json
-import re
 import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
 from src.models import CompetitorResearchOutput, MarketResearchOutput, SynthesisOutput
 from src.prompts.synthesis import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
+from src.utils import parse_json
 
 if TYPE_CHECKING:
     from src.logger import RunLogger
-
-
-def _parse_json(text: str) -> any:
-    text = text.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    return json.loads(text.strip())
 
 
 class SynthesisAgent:
@@ -52,7 +45,7 @@ class SynthesisAgent:
         )
 
         try:
-            data = _parse_json(response.text)
+            data = parse_json(response.text)
             return SynthesisOutput(**data), response.input_tokens, response.output_tokens
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"

@@ -3,6 +3,7 @@ import json
 import time
 
 from src.llm_client import LLMClient
+from src.utils import parse_json
 from src.search import SearchClient
 from src.checkpoint import CheckpointManager
 from src.logger import RunLogger
@@ -53,7 +54,7 @@ class Orchestrator:
             search_count=0,
         )
         try:
-            return json.loads(response.text)
+            return parse_json(response.text)
         except json.JSONDecodeError as e:
             raise RuntimeError(
                 f"Clarification response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
@@ -75,7 +76,7 @@ class Orchestrator:
             search_count=0,
         )
         try:
-            return json.loads(response.text)
+            return parse_json(response.text)
         except json.JSONDecodeError as e:
             raise RuntimeError(
                 f"Research plan response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
