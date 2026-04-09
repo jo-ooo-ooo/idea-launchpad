@@ -148,6 +148,8 @@ async def resume(
         )
         market_output = MarketResearchOutput(**state.data["market_research"]["output"])
     else:
+        if "competitor_research" in state.data:
+            print("\n[Note: competitor research was done but market research was not — re-running both]")
         print_step(3, "Research Execution")
         print("Running competitor and market research in parallel...")
         print("(This may take a few minutes)\n")
@@ -187,7 +189,6 @@ async def resume(
 
     export = input("\nSave full report as markdown? (yes/no): ").strip().lower()
     if export == "yes":
-        from pathlib import Path
         md = format_synthesis_markdown(clarified_idea, synthesis)
         output_path = Path(f"sessions/{session_id}/report.md")
         output_path.write_text(md)
@@ -412,13 +413,6 @@ def main():
         print(f"\nResuming session: {chosen_session}")
         asyncio.run(resume(state, orch, checkpoint, logger))
     else:
-        logger = RunLogger(log_dir=config.log_dir, session_id="pending")
-        orch = Orchestrator(
-            llm_client=llm,
-            search_client=search,
-            checkpoint_mgr=checkpoint,
-            logger=logger,
-        )
         asyncio.run(run())
 
 
