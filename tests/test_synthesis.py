@@ -223,3 +223,86 @@ async def test_synthesis_agent_logs_error_on_invalid_response(tmp_path):
     entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
     assert entries[0]["type"] == "error"
     assert entries[0]["agent_name"] == "synthesis"
+
+
+MOCK_ANSWER_JSON = json.dumps({
+    "answer": "The corporate segment represents ~50% of revenue.",
+    "needs_more_data": False,
+    "search_queries": [],
+})
+
+MOCK_ANSWER_NEEDS_SEARCH_JSON = json.dumps({
+    "answer": "Insufficient data available.",
+    "needs_more_data": True,
+    "search_queries": ["German language learning market size 2024", "Babbel revenue 2024"],
+})
+
+MOCK_ANSWER_WITH_SEARCH_JSON = json.dumps({
+    "answer": "Based on additional research, the market is worth $2.5B.",
+})
+
+
+async def test_answer_question_returns_answer(sample_competitor_output, sample_market_output):
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_ANSWER_JSON,
+        input_tokens=500,
+        output_tokens=100,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = SynthesisAgent(llm_client=llm)
+    result = await agent.answer_question(
+        question="Which segment is most valuable?",
+        clarified_idea="German language app",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+    )
+    assert result["answer"] == "The corporate segment represents ~50% of revenue."
+    assert result["needs_more_data"] is False
+    assert result["search_queries"] == []
+    assert result["input_tokens"] == 500
+    assert result["output_tokens"] == 100
+
+
+async def test_answer_question_needs_more_data(sample_competitor_output, sample_market_output):
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_ANSWER_NEEDS_SEARCH_JSON,
+        input_tokens=500,
+        output_tokens=100,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = SynthesisAgent(llm_client=llm)
+    result = await agent.answer_question(
+        question="What is the exact market size?",
+        clarified_idea="German language app",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+    )
+    assert result["needs_more_data"] is True
+    assert len(result["search_queries"]) == 2
+
+
+async def test_answer_with_search_returns_answer(sample_competitor_output, sample_market_output):
+    from src.search import SearchResult
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_ANSWER_WITH_SEARCH_JSON,
+        input_tokens=700,
+        output_tokens=150,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = SynthesisAgent(llm_client=llm)
+    search_results = [
+        SearchResult(title="Market report", url="https://example.com", content="Market is $2.5B", score=0.9)
+    ]
+    result = await agent.answer_with_search(
+        question="What is the exact market size?",
+        clarified_idea="German language app",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+        search_results=search_results,
+    )
+    assert result["answer"] == "Based on additional research, the market is worth $2.5B."
+    assert result["input_tokens"] == 700
+    assert result["output_tokens"] == 150
