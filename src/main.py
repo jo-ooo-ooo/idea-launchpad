@@ -35,7 +35,7 @@ def get_user_choice(prompt: str, options: list[str]) -> str:
         print(f"Please enter a number between 1 and {len(options)}")
 
 
-def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput) -> str:
+def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: dict | None = None) -> str:
     lines = [
         f"# Idea Launchpad — Synthesis Report",
         f"",
@@ -74,6 +74,23 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput) -> str:
         for flag in synthesis.insufficient_data_flags:
             lines.append(f"- {flag}")
         lines.append("")
+
+    if sources:
+        competitor_sources = [c for c in sources.get("competitors", []) if c.get("urls")]
+        market_sources = sources.get("market", [])
+        if competitor_sources or market_sources:
+            lines.extend(["## Sources", ""])
+            if competitor_sources:
+                lines.extend(["### Competitor Research", ""])
+                for c in competitor_sources:
+                    urls_str = " · ".join(c["urls"])
+                    lines.append(f"- **{c['name']}**: {urls_str}")
+                lines.append("")
+            if market_sources:
+                lines.extend(["### Market Research", ""])
+                for url in market_sources:
+                    lines.append(f"- {url}")
+                lines.append("")
 
     return "\n".join(lines)
 
