@@ -11,7 +11,7 @@ from src.search import SearchClient
 from src.checkpoint import CheckpointManager
 from src.logger import RunLogger
 from src.orchestrator import Orchestrator
-from src.models import SynthesisOutput
+from src.models import SynthesisOutput, CompetitorResearchOutput, MarketResearchOutput
 
 
 def print_header(text: str) -> None:
@@ -97,11 +97,11 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
 
 async def post_synthesis_loop(
     clarified_idea: str,
-    synthesis,
-    competitor_output,
-    market_output,
+    synthesis: SynthesisOutput,
+    competitor_output: CompetitorResearchOutput,
+    market_output: MarketResearchOutput,
     research_plan: dict,
-    orch,
+    orch: Orchestrator,
     session_id: str,
 ) -> None:
     while True:
@@ -262,7 +262,28 @@ async def resume(
     # Step 4: Synthesis
     if "synthesis" in state.data:
         print(f"\n[Skipping synthesis — already done]")
-        print("Session was already fully completed.")
+        from src.models import CompetitorResearchOutput, CompetitorEntry, MarketResearchOutput
+        competitor_output = CompetitorResearchOutput(
+            competitors=[CompetitorEntry(**c) for c in state.data["competitor_research"]["output"]]
+        )
+        market_output = MarketResearchOutput(**state.data["market_research"]["output"])
+        synthesis = SynthesisOutput(**state.data["synthesis"]["output"])
+        await post_synthesis_loop(
+            clarified_idea=clarified_idea,
+            synthesis=synthesis,
+            competitor_output=competitor_output,
+            market_output=market_output,
+            research_plan=research_plan,
+            orch=orch,
+            session_id=session_id,
+        )
+        totals = logger.get_session_totals()
+        print(f"\nSession stats:")
+        print(f"  Total tokens: {totals['total_input_tokens'] + totals['total_output_tokens']}")
+        print(f"  Total searches: {totals['total_search_count']}")
+        print(f"  Total time: {totals.get('total_wall_clock_seconds', 0):.1f}s")
+        print(f"\nSession ID: {session_id}")
+        print("Done.")
         return
 
     print_step(4, "Synthesis")
