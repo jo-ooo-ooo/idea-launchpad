@@ -10,7 +10,7 @@ from src.logger import RunLogger
 from src.agents.competitor import CompetitorAgent
 from src.agents.market import MarketAgent
 from src.agents.synthesis import SynthesisAgent
-from src.models import SynthesisOutput
+from src.models import SynthesisOutput, CompetitorResearchOutput, MarketResearchOutput
 from src.prompts.clarification import (
     SYSTEM_PROMPT as CLARIFY_SYSTEM,
     USER_PROMPT_TEMPLATE as CLARIFY_USER,
@@ -125,6 +125,102 @@ class Orchestrator:
         )
         self.logger.log_agent_run(
             agent_name="synthesis",
+            model=self.llm.model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            wall_clock_seconds=time.time() - start,
+            search_count=0,
+        )
+        return result
+
+    async def answer_question(
+        self,
+        question: str,
+        clarified_idea: str,
+        competitor_output: CompetitorResearchOutput,
+        market_output: MarketResearchOutput,
+    ) -> str:
+        start = time.time()
+        result = await self.synthesis_agent.answer_question(
+            question=question,
+            clarified_idea=clarified_idea,
+            competitor_output=competitor_output,
+            market_output=market_output,
+        )
+        self.logger.log_agent_run(
+            agent_name="answer_question",
+            model=self.llm.model,
+            input_tokens=result["input_tokens"],
+            output_tokens=result["output_tokens"],
+            wall_clock_seconds=time.time() - start,
+            search_count=0,
+        )
+        if not result["needs_more_data"]:
+            return result["answer"]
+
+        # Run searches then get refined answer
+        search_results = []
+        for query in result.get("search_queries", []):
+            results = await self.search.search(query, max_results=5)
+            search_results.extend(results)
+
+        refined = await self.synthesis_agent.answer_with_search(
+            question=question,
+            clarified_idea=clarified_idea,
+            competitor_output=competitor_output,
+            market_output=market_output,
+            search_results=search_results,
+        )
+        self.logger.log_agent_run(
+            agent_name="answer_with_search",
+            model=self.llm.model,
+            input_tokens=refined["input_tokens"],
+            output_tokens=refined["output_tokens"],
+            wall_clock_seconds=time.time() - start,
+            search_count=len(result.get("search_queries", [])),
+        )
+        return refined["answer"]
+
+    async def deep_dive_segment(
+        self,
+        segment_name: str,
+        clarified_idea: str,
+        research_plan: dict,
+        existing_competitor_output: CompetitorResearchOutput,
+        existing_market_output: MarketResearchOutput,
+    ) -> SynthesisOutput | None:
+        focus_questions = [
+            f"What are the specific pain points of the {segment_name} segment?",
+            f"What is the market size and willingness to pay for the {segment_name} segment?",
+            f"Which competitors most directly target the {segment_name} segment?",
+        ]
+        supplemental_market = await self.market_agent.research(
+            clarified_idea=clarified_idea,
+            search_keywords=research_plan["search_keywords"],
+            research_scope=research_plan["research_scope"],
+            segment_focus=segment_name,
+            focus_questions=focus_questions,
+        )
+        if supplemental_market is None:
+            return None
+
+        merged_market = MarketResearchOutput(
+            user_pain_points=existing_market_output.user_pain_points + supplemental_market.user_pain_points,
+            market_context=supplemental_market.market_context,
+            market_sizing=supplemental_market.market_sizing,
+            user_segments=existing_market_output.user_segments + supplemental_market.user_segments,
+            regulatory_landscape=supplemental_market.regulatory_landscape,
+            source_urls=list(set(existing_market_output.source_urls + supplemental_market.source_urls)),
+        )
+
+        start = time.time()
+        result, input_tokens, output_tokens = await self.synthesis_agent.synthesize(
+            clarified_idea=clarified_idea,
+            competitor_output=existing_competitor_output,
+            market_output=merged_market,
+        )
+        self.logger.log_agent_run(
+            agent_name="deep_dive_synthesis",
             model=self.llm.model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
