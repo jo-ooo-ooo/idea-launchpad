@@ -95,6 +95,82 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
     return "\n".join(lines)
 
 
+async def post_synthesis_loop(
+    clarified_idea: str,
+    synthesis,
+    competitor_output,
+    market_output,
+    research_plan: dict,
+    orch,
+    session_id: str,
+) -> None:
+    while True:
+        choice = get_user_choice(
+            "\nWhat would you like to do?",
+            [
+                "Deep dive on a segment",
+                "Ask a follow-up question",
+                "Save report and exit",
+                "Exit without saving",
+            ],
+        )
+
+        if choice == "Deep dive on a segment":
+            segments = [seg.segment_name for seg in synthesis.segments_summary]
+            if not segments:
+                print("No segments available for deep dive.")
+                continue
+            segment_name = get_user_choice("Which segment?", segments)
+            print(f"\nRunning deep dive on: {segment_name}...")
+            updated = await orch.deep_dive_segment(
+                segment_name=segment_name,
+                clarified_idea=clarified_idea,
+                research_plan=research_plan,
+                existing_competitor_output=competitor_output,
+                existing_market_output=market_output,
+            )
+            if updated is None:
+                print("Deep dive failed. Please try again.")
+                continue
+            synthesis = updated
+            print_header(f"UPDATED RECOMMENDATION: {synthesis.recommendation.value.upper()}")
+            print(synthesis.recommendation_narrative)
+            print()
+            for ds in synthesis.dimension_scores:
+                print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
+
+        elif choice == "Ask a follow-up question":
+            question = input("\nYour question:\n> ").strip()
+            if not question:
+                continue
+            print("\nSearching for answer...")
+            answer = await orch.answer_question(
+                question=question,
+                clarified_idea=clarified_idea,
+                competitor_output=competitor_output,
+                market_output=market_output,
+            )
+            print(f"\n{answer}")
+
+        elif choice == "Save report and exit":
+            sources = {
+                "competitors": [
+                    {"name": c.name, "urls": c.source_urls}
+                    for c in competitor_output.competitors
+                    if c.source_urls
+                ],
+                "market": market_output.source_urls,
+            }
+            md = format_synthesis_markdown(clarified_idea, synthesis, sources)
+            output_path = Path(f"sessions/{session_id}/report.md")
+            output_path.write_text(md)
+            print(f"Report saved to {output_path}")
+            break
+
+        else:  # Exit without saving
+            break
+
+
 async def resume(
     state,
     orch,
@@ -204,12 +280,15 @@ async def resume(
         print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
     print()
 
-    export = input("\nSave full report as markdown? (yes/no): ").strip().lower()
-    if export == "yes":
-        md = format_synthesis_markdown(clarified_idea, synthesis)
-        output_path = Path(f"sessions/{session_id}/report.md")
-        output_path.write_text(md)
-        print(f"Report saved to {output_path}")
+    await post_synthesis_loop(
+        clarified_idea=clarified_idea,
+        synthesis=synthesis,
+        competitor_output=competitor_output,
+        market_output=market_output,
+        research_plan=research_plan,
+        orch=orch,
+        session_id=session_id,
+    )
 
     totals = logger.get_session_totals()
     print(f"\nSession stats:")
@@ -358,25 +437,15 @@ async def run() -> None:
         print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
     print()
 
-    # Checkpoint 3: User reviews
-    if synthesis.recommendation.value == "do-not-proceed":
-        print("The analysis recommends NOT proceeding with this idea.")
-        choice = get_user_choice(
-            "\nWhat would you like to do?",
-            ["Save report & exit", "Revise idea and re-run"],
-        )
-        if choice == "Revise idea and re-run":
-            print("\nYou can re-run the tool with a modified idea.")
-            print(f"Your session is saved: {session_id}")
-            return
-
-    # Export
-    export = input("\nSave full report as markdown? (yes/no): ").strip().lower()
-    if export == "yes":
-        md = format_synthesis_markdown(clarified_idea, synthesis)
-        output_path = Path(f"sessions/{session_id}/report.md")
-        output_path.write_text(md)
-        print(f"Report saved to {output_path}")
+    await post_synthesis_loop(
+        clarified_idea=clarified_idea,
+        synthesis=synthesis,
+        competitor_output=competitor_output,
+        market_output=market_output,
+        research_plan=research_plan,
+        orch=orch,
+        session_id=session_id,
+    )
 
     # Show session totals
     totals = logger.get_session_totals()
