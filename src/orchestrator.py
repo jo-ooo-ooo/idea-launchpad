@@ -158,7 +158,11 @@ class Orchestrator:
         if not result["needs_more_data"]:
             return result["answer"]
 
+        if not result.get("search_queries"):
+            return result["answer"]
+
         # Run searches then get refined answer
+        search_start = time.time()
         search_results = []
         for query in result.get("search_queries", []):
             results = await self.search.search(query, max_results=5)
@@ -176,7 +180,7 @@ class Orchestrator:
             model=self.llm.model,
             input_tokens=refined["input_tokens"],
             output_tokens=refined["output_tokens"],
-            wall_clock_seconds=time.time() - start,
+            wall_clock_seconds=time.time() - search_start,
             search_count=len(result.get("search_queries", [])),
         )
         return refined["answer"]
@@ -194,6 +198,7 @@ class Orchestrator:
             f"What is the market size and willingness to pay for the {segment_name} segment?",
             f"Which competitors most directly target the {segment_name} segment?",
         ]
+        market_start = time.time()
         supplemental_market = await self.market_agent.research(
             clarified_idea=clarified_idea,
             search_keywords=research_plan["search_keywords"],
@@ -204,6 +209,18 @@ class Orchestrator:
         if supplemental_market is None:
             return None
 
+        self.logger.log_agent_run(
+            agent_name="deep_dive_market",
+            model=self.llm.model,
+            input_tokens=0,
+            output_tokens=0,
+            wall_clock_seconds=time.time() - market_start,
+            search_count=0,
+        )
+
+        # Merge strategy: pain_points and segments are additive (combine existing + supplemental).
+        # market_context, market_sizing, and regulatory_landscape are replaced by the supplemental
+        # run since it was focused on the segment and may have more precise data.
         merged_market = MarketResearchOutput(
             user_pain_points=existing_market_output.user_pain_points + supplemental_market.user_pain_points,
             market_context=supplemental_market.market_context,
