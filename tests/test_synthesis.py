@@ -16,6 +16,7 @@ from src.models import (
 )
 from src.llm_client import LLMResponse
 from src.logger import RunLogger
+from src.search import SearchResult
 
 
 MOCK_SYNTHESIS_JSON = json.dumps({
@@ -284,7 +285,6 @@ async def test_answer_question_needs_more_data(sample_competitor_output, sample_
 
 
 async def test_answer_with_search_returns_answer(sample_competitor_output, sample_market_output):
-    from src.search import SearchResult
     llm = MagicMock()
     llm.call = AsyncMock(return_value=LLMResponse(
         text=MOCK_ANSWER_WITH_SEARCH_JSON,

@@ -87,6 +87,7 @@ class SynthesisAgent:
         response = await self.llm.call(
             system_prompt=ANSWER_QUESTION_SYSTEM,
             user_prompt=user_prompt,
+            max_tokens=4096,
         )
         try:
             data = parse_json(response.text)
@@ -141,6 +142,7 @@ class SynthesisAgent:
         response = await self.llm.call(
             system_prompt=ANSWER_WITH_SEARCH_SYSTEM,
             user_prompt=user_prompt,
+            max_tokens=4096,
         )
         try:
             data = parse_json(response.text)
