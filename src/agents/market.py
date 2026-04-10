@@ -59,6 +59,8 @@ class MarketAgent:
             + page_contents
         )
 
+        # focus_questions is only meaningful when segment_focus is also provided;
+        # passing focus_questions alone (without segment_focus) has no effect by design.
         if segment_focus:
             idea_for_prompt = f"{clarified_idea}\n\nFocus specifically on this segment: {segment_focus}"
             if focus_questions:

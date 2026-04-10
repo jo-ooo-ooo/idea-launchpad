@@ -157,3 +157,27 @@ async def test_research_with_segment_focus(mock_search_client):
     assert user_prompt is not None
     assert "Corporate/Business Professionals" in user_prompt
     assert "What are corporate German learners" in user_prompt
+
+
+async def test_research_with_segment_focus_no_questions(mock_search_client):
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_MARKET_JSON,
+        input_tokens=1000,
+        output_tokens=500,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = MarketAgent(llm_client=llm, search_client=mock_search_client)
+    result = await agent.research(
+        clarified_idea="German language app",
+        search_keywords={"market_trends": ["language learning market"]},
+        research_scope={"geography": "Germany", "segments_to_explore": ["corporate"], "regulatory_areas": [], "time_horizon": "2024-2026"},
+        segment_focus="Corporate/Business Professionals",
+    )
+    assert result is not None
+    assert isinstance(result, MarketResearchOutput)
+    call_args = llm.call.call_args
+    user_prompt = call_args.kwargs["user_prompt"]
+    assert "Corporate/Business Professionals" in user_prompt
+    # focus_questions not set — should NOT appear
+    assert "Key questions to answer" not in user_prompt
