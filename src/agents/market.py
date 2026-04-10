@@ -28,6 +28,8 @@ class MarketAgent:
         clarified_idea: str,
         search_keywords: dict,
         research_scope: dict,
+        segment_focus: str | None = None,
+        focus_questions: list[str] | None = None,
     ) -> MarketResearchOutput | None:
         # Run all keyword searches
         all_results = []
@@ -57,8 +59,15 @@ class MarketAgent:
             + page_contents
         )
 
+        if segment_focus:
+            idea_for_prompt = f"{clarified_idea}\n\nFocus specifically on this segment: {segment_focus}"
+            if focus_questions:
+                idea_for_prompt += "\n\nKey questions to answer:\n" + "\n".join(f"- {q}" for q in focus_questions)
+        else:
+            idea_for_prompt = clarified_idea
+
         user_prompt = USER_PROMPT_TEMPLATE.format(
-            clarified_idea=clarified_idea,
+            clarified_idea=idea_for_prompt,
             research_scope=json.dumps(research_scope, indent=2),
             search_results=search_text,
         )
