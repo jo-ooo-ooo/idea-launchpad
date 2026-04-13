@@ -55,7 +55,7 @@ class Orchestrator:
             parts.append(f"Key concern: {intake['key_concern']}")
         if not parts:
             return ""
-        return "User-provided context:\n" + "\n".join(parts)
+        return "\n".join(parts)
 
     async def clarify_idea(self, idea: str) -> dict:
         start = time.time()
@@ -87,7 +87,8 @@ class Orchestrator:
     async def generate_research_plan(self, clarified_idea: str, intake: dict | None = None) -> dict:
         start = time.time()
         intake_context = self._build_intake_context(intake)
-        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context=intake_context)
+        intake_block = f"User-provided context:\n{intake_context}\n" if intake_context else ""
+        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context=intake_block)
         response = await self.llm.call(
             system_prompt=PLAN_SYSTEM,
             user_prompt=user_prompt,
