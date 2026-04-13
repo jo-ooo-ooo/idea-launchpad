@@ -35,6 +35,24 @@ def get_user_choice(prompt: str, options: list[str]) -> str:
         print(f"Please enter a number between 1 and {len(options)}")
 
 
+def collect_intake() -> dict:
+    """Ask up to 5 optional intake questions. User can skip any by pressing Enter."""
+    print("\nA few optional questions to focus the research (press Enter to skip any):\n")
+    target_geography = input("  Target geography? (e.g., Germany, US, global): ").strip() or None
+    target_segment = input("  Who is the primary user? (e.g., corporate professionals, students): ").strip() or None
+    known_raw = input("  Known competitors? (comma-separated): ").strip()
+    known_competitors = [c.strip() for c in known_raw.split(",") if c.strip()] if known_raw else []
+    pricing_hypothesis = input("  Pricing model? (e.g., freemium, subscription, B2B): ").strip() or None
+    key_concern = input("  Biggest risk you're worried about?: ").strip() or None
+    return {
+        "target_geography": target_geography,
+        "target_segment": target_segment,
+        "known_competitors": known_competitors,
+        "pricing_hypothesis": pricing_hypothesis,
+        "key_concern": key_concern,
+    }
+
+
 def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: dict | None = None) -> str:
     lines = [
         f"# Idea Launchpad — Synthesis Report",
@@ -50,7 +68,7 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
         f"## Dimension Scores",
         f"",
     ]
-    for ds in synthesis.dimension_scores:
+    for ds in synthesis.opportunity_scores:
         lines.extend([
             f"### {ds.dimension_name} — Score: {ds.score}/5 (Confidence: {ds.confidence.value})",
             f"",
@@ -63,9 +81,9 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
             lines.append(f"**Data gaps:** {', '.join(ds.data_gaps)}")
             lines.append("")
 
-    if synthesis.segments_summary:
+    if synthesis.segment_analysis:
         lines.extend(["## Segments", ""])
-        for seg in synthesis.segments_summary:
+        for seg in synthesis.segment_analysis:
             lines.append(f"- **{seg.segment_name}** ({seg.priority.value} priority): {seg.assessment}")
         lines.append("")
 
@@ -103,6 +121,7 @@ async def post_synthesis_loop(
     research_plan: dict,
     orch: Orchestrator,
     session_id: str,
+    intake: dict | None = None,
 ) -> None:
     while True:
         choice = get_user_choice(
@@ -116,7 +135,7 @@ async def post_synthesis_loop(
         )
 
         if choice == "Deep dive on a segment":
-            segments = [seg.segment_name for seg in synthesis.segments_summary]
+            segments = [seg.segment_name for seg in synthesis.segment_analysis]
             if not segments:
                 print("No segments available for deep dive.")
                 continue
@@ -128,6 +147,7 @@ async def post_synthesis_loop(
                 research_plan=research_plan,
                 existing_competitor_output=competitor_output,
                 existing_market_output=market_output,
+                intake=intake,
             )
             if updated is None:
                 print("Deep dive failed. Please try again.")
@@ -136,7 +156,7 @@ async def post_synthesis_loop(
             print_header(f"UPDATED RECOMMENDATION: {synthesis.recommendation.value.upper()}")
             print(synthesis.recommendation_narrative)
             print()
-            for ds in synthesis.dimension_scores:
+            for ds in synthesis.opportunity_scores:
                 print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
 
         elif choice == "Ask a follow-up question":
@@ -179,11 +199,13 @@ async def resume(
 ) -> None:
     session_id = state.session_id
     clarified_idea = None
+    intake = {}
     research_plan = None
 
     # Step 1: Clarification
     if "clarification" in state.data:
         clarified_idea = state.data["clarification"]["clarified_idea"]
+        intake = state.data["clarification"].get("intake", {})
         print(f"\n[Skipping clarification — already done]")
         print(f"Idea: {clarified_idea}")
     else:
@@ -206,12 +228,14 @@ async def resume(
                 clarified_idea = idea
             else:
                 clarified_idea = choice
+        intake = collect_intake()
         checkpoint.save_checkpoint(session_id, "clarification", {
             "original_idea": idea,
             "clarified_idea": clarified_idea,
             "clarification_result": clarification,
+            "intake": intake,
         })
-        print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+        print(f"\n[Checkpoint 1 saved] Clarified idea and intake confirmed.")
 
     # Step 2: Research Plan
     if "research_plan" in state.data:
@@ -221,7 +245,7 @@ async def resume(
     else:
         print_step(2, "Research Plan")
         print("Generating research plan...")
-        research_plan = await orch.generate_research_plan(clarified_idea)
+        research_plan = await orch.generate_research_plan(clarified_idea, intake=intake)
         print("\nProposed competitors:")
         for c in research_plan["competitors"]:
             print(f"  - {c['name']} ({c['category']}): {c['why_included']}")
@@ -246,7 +270,7 @@ async def resume(
         print_step(3, "Research Execution")
         print("Running competitor and market research in parallel...")
         print("(This may take a few minutes)\n")
-        competitor_output, market_output = await orch.run_research(clarified_idea, research_plan)
+        competitor_output, market_output = await orch.run_research(clarified_idea, research_plan, intake=intake)
         if market_output is None:
             print("ERROR: Market research failed. Check logs for details.")
             return
@@ -276,6 +300,7 @@ async def resume(
             research_plan=research_plan,
             orch=orch,
             session_id=session_id,
+            intake=intake,
         )
         totals = logger.get_session_totals()
         print(f"\nSession stats:")
@@ -297,7 +322,7 @@ async def resume(
     print_header(f"RECOMMENDATION: {synthesis.recommendation.value.upper()}")
     print(synthesis.recommendation_narrative)
     print()
-    for ds in synthesis.dimension_scores:
+    for ds in synthesis.opportunity_scores:
         print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
     print()
 
@@ -309,6 +334,7 @@ async def resume(
         research_plan=research_plan,
         orch=orch,
         session_id=session_id,
+        intake=intake,
     )
 
     totals = logger.get_session_totals()
@@ -370,17 +396,21 @@ async def run() -> None:
         else:
             clarified_idea = choice
 
+    # Step 1b: Structured Intake
+    intake = collect_intake()
+
     checkpoint.save_checkpoint(session_id, "clarification", {
         "original_idea": idea,
         "clarified_idea": clarified_idea,
         "clarification_result": clarification,
+        "intake": intake,
     })
-    print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+    print(f"\n[Checkpoint 1 saved] Clarified idea and intake confirmed.")
 
     # Step 2: Research Plan
     print_step(2, "Research Plan")
     print("Generating research plan...")
-    research_plan = await orch.generate_research_plan(clarified_idea)
+    research_plan = await orch.generate_research_plan(clarified_idea, intake=intake)
 
     print("\nProposed competitors:")
     for c in research_plan["competitors"]:
@@ -414,7 +444,7 @@ async def run() -> None:
     print("Running competitor and market research in parallel...")
     print("(This may take a few minutes)\n")
 
-    competitor_output, market_output = await orch.run_research(clarified_idea, research_plan)
+    competitor_output, market_output = await orch.run_research(clarified_idea, research_plan, intake=intake)
 
     if market_output is None:
         print("ERROR: Market research failed. Check logs for details.")
@@ -440,7 +470,7 @@ async def run() -> None:
     print_step(4, "Synthesis")
     print("Synthesizing findings...")
 
-    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output)
+    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output, intake=intake)
     if synthesis is None:
         print("ERROR: Synthesis failed. Check logs for details.")
         return
@@ -454,7 +484,7 @@ async def run() -> None:
     print(synthesis.recommendation_narrative)
     print()
 
-    for ds in synthesis.dimension_scores:
+    for ds in synthesis.opportunity_scores:
         print(f"  {ds.dimension_name}: {ds.score}/5 ({ds.confidence.value} confidence)")
     print()
 
@@ -466,6 +496,7 @@ async def run() -> None:
         research_plan=research_plan,
         orch=orch,
         session_id=session_id,
+        intake=intake,
     )
 
     # Show session totals
