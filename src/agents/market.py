@@ -69,11 +69,12 @@ class MarketAgent:
         else:
             idea_for_prompt = clarified_idea
 
+        intake_block = f"User-provided context:\n{intake_context}\n" if intake_context else ""
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=idea_for_prompt,
             research_scope=json.dumps(research_scope, indent=2),
             search_results=search_text,
-            intake_context=intake_context,
+            intake_context=intake_block,
         )
 
         response = await self.llm.call(

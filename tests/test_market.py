@@ -175,6 +175,26 @@ async def test_research_with_segment_focus(mock_search_client):
     assert "What are corporate German learners" in user_prompt
 
 
+async def test_research_with_intake_context(mock_search_client):
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=MOCK_MARKET_JSON,
+        input_tokens=1000,
+        output_tokens=500,
+        model="claude-sonnet-4-20250514",
+    ))
+    agent = MarketAgent(llm_client=llm, search_client=mock_search_client)
+    await agent.research(
+        clarified_idea="German language app",
+        search_keywords={"market_trends": ["language learning market"]},
+        research_scope={"geography": "Germany", "segments_to_explore": [], "regulatory_areas": [], "time_horizon": "2025"},
+        intake_context="Target user: corporate professional, age 28-45",
+    )
+    call_args = llm.call.call_args
+    user_prompt = call_args.kwargs.get("user_prompt") or call_args.args[1]
+    assert "Target user: corporate professional" in user_prompt
+
+
 async def test_research_with_segment_focus_no_questions(mock_search_client):
     llm = MagicMock()
     llm.call = AsyncMock(return_value=LLMResponse(
