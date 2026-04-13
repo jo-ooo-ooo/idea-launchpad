@@ -313,7 +313,7 @@ async def resume(
 
     print_step(4, "Synthesis")
     print("Synthesizing findings...")
-    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output)
+    synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output, intake=intake)
     if synthesis is None:
         print("ERROR: Synthesis failed. Check logs for details.")
         return
