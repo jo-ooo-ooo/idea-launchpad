@@ -45,20 +45,97 @@ COMPETITOR_RESPONSE = json.dumps({
 })
 
 MARKET_RESPONSE = json.dumps({
-    "user_pain_points": [{"pain_point": "Translation quality", "source_description": "Reddit", "source_url": "https://reddit.com/test"}],
-    "market_context": {"technology_shifts": ["OCR"], "regulatory_changes": [], "cultural_behavioral_trends": ["K-wave"], "platform_ecosystem_changes": [], "macro_conditions": []},
-    "market_sizing": {"tam": "$15B", "sam": "$3B", "som": "$150M", "target_geography": "US"},
-    "user_segments": [{"segment_name": "Power readers", "description": "10+ series", "estimated_relative_size": "small", "primary_pain_point": "Content", "distinguishing_behavior": "Multi-platform"}],
+    "user_pain_points": [
+        {
+            "pain_point": "Translation quality",
+            "severity": "high",
+            "frequency": "common",
+            "existing_solutions": "Machine translation",
+            "source_description": "Reddit",
+            "source_url": "https://reddit.com/test",
+            "source_count": 1,
+        }
+    ],
+    "market_context": {
+        "technology_shifts": ["OCR"],
+        "regulatory_changes": [],
+        "cultural_behavioral_trends": ["K-wave"],
+        "platform_ecosystem_changes": [],
+        "macro_conditions": [],
+    },
+    "market_sizing": {
+        "tam": "$15B",
+        "tam_source": "Industry report",
+        "sam": "$3B",
+        "sam_methodology": "US digital comics market",
+        "som": "$150M",
+        "som_methodology": "1% of SAM",
+        "target_geography": "US",
+        "confidence_note": "Estimates based on public data",
+    },
+    "user_segments": [
+        {
+            "segment_name": "Power readers",
+            "description": "10+ series",
+            "estimated_relative_size": "small",
+            "primary_pain_point": "Content",
+            "distinguishing_behavior": "Multi-platform",
+        }
+    ],
     "regulatory_landscape": {"key_regulations": ["DMCA"], "risks": ["Copyright"], "uncertainty_flags": ["AI translation"]},
+    "unit_economics": {
+        "benchmark_cac": "$10",
+        "benchmark_conversion_rate": "3%",
+        "benchmark_retention": "60% month-1",
+        "benchmark_arpu": "$5/month",
+        "pricing_analysis": "Freemium with premium tier",
+        "confidence_note": "Based on comparable apps",
+    },
     "source_urls": ["https://reddit.com/test"],
 })
 
 SYNTHESIS_RESPONSE = json.dumps({
-    "dimension_scores": [
+    "executive_summary": "Strong opportunity in K-comics translation market.",
+    "opportunity_scores": [
         {"dimension_name": f"Dim {i}", "evidence": "E", "reasoning": "R", "score": 4, "confidence": "high", "data_gaps": []}
         for i in range(7)
     ],
-    "segments_summary": [{"segment_name": "Power readers", "assessment": "Promising", "priority": "high"}],
+    "competitive_landscape": {
+        "positioning_summary": "Differentiated by translation quality",
+        "competitive_density": "moderate",
+        "key_differentiator_needed": "Accurate human-quality translation",
+        "competitor_categories": [
+            {"category": "direct", "names": ["Webtoon"], "threat_level": "high", "summary": "Dominant platform"}
+        ],
+    },
+    "pain_point_priorities": [
+        {
+            "pain_point": "Translation quality",
+            "severity": "high",
+            "gap_assessment": "No high-quality solution exists",
+            "opportunity_size": "Large",
+        }
+    ],
+    "segment_analysis": [
+        {
+            "segment_name": "Power readers",
+            "size": "small",
+            "willingness_to_pay": "high",
+            "accessibility": "moderate",
+            "product_fit": "strong",
+            "priority": "high",
+            "rationale": "High engagement and willingness to pay",
+            "kill_reason": None,
+        }
+    ],
+    "key_risks": [
+        {
+            "risk": "Copyright infringement",
+            "likelihood": "medium",
+            "impact": "high",
+            "mitigation": "License content from publishers",
+        }
+    ],
     "insufficient_data_flags": [],
     "recommendation": "go",
     "recommendation_narrative": "Strong opportunity",
