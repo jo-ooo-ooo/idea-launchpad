@@ -30,6 +30,7 @@ class MarketAgent:
         research_scope: dict,
         segment_focus: str | None = None,
         focus_questions: list[str] | None = None,
+        intake_context: str = "",
     ) -> MarketResearchOutput | None:
         # Run all keyword searches
         all_results = []
@@ -72,6 +73,7 @@ class MarketAgent:
             clarified_idea=idea_for_prompt,
             research_scope=json.dumps(research_scope, indent=2),
             search_results=search_text,
+            intake_context=intake_context,
         )
 
         response = await self.llm.call(

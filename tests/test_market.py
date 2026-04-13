@@ -12,8 +12,12 @@ MOCK_MARKET_JSON = json.dumps({
     "user_pain_points": [
         {
             "pain_point": "Can't read untranslated Korean comics",
+            "severity": "high",
+            "frequency": "common",
+            "existing_solutions": "Wait for fan translations or use machine translation",
             "source_description": "Reddit r/manhwa",
             "source_url": "https://reddit.com/r/manhwa/abc",
+            "source_count": 4,
         }
     ],
     "market_context": {
@@ -25,9 +29,13 @@ MOCK_MARKET_JSON = json.dumps({
     },
     "market_sizing": {
         "tam": "$15B global digital comics market (Statista 2025)",
+        "tam_source": "Statista Digital Comics Market Report, January 2025",
         "sam": "$3B English-speaking manga/manhwa segment",
-        "som": "$150M US K-comics readers",
+        "sam_methodology": "TAM $15B × 20% English-speaking readership share (estimated from MAL user demographics)",
+        "som": "$150M US K-comics readers willing to pay for tools",
+        "som_methodology": "SAM $3B × 5% tool-user conversion based on comparable translation tool adoption",
         "target_geography": "United States",
+        "confidence_note": "TAM is sourced from Statista; SAM and SOM are estimated",
     },
     "user_segments": [
         {
@@ -42,6 +50,14 @@ MOCK_MARKET_JSON = json.dumps({
         "key_regulations": ["DMCA"],
         "risks": ["Copyright claims"],
         "uncertainty_flags": ["AI translation legal status"],
+    },
+    "unit_economics": {
+        "benchmark_cac": "$3-8 for comic/reading apps (Adjust 2024)",
+        "benchmark_conversion_rate": "3-7% for freemium reading apps",
+        "benchmark_retention": "D1: 35%, D7: 15%, D30: 8% for reading apps",
+        "benchmark_arpu": "$5-10/month for reading subscription apps",
+        "pricing_analysis": "Webtoon charges $4.99/mo; market supports $5-10/mo range",
+        "confidence_note": "Benchmarks from reading/comic apps; translation tool specific data not available",
     },
     "source_urls": ["https://reddit.com/r/manhwa/abc"],
 })
