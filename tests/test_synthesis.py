@@ -375,3 +375,28 @@ async def test_answer_with_search_returns_answer(sample_competitor_output, sampl
     assert result["answer"] == "Based on additional research, the market is worth $2.5B."
     assert result["input_tokens"] == 700
     assert result["output_tokens"] == 150
+
+
+async def test_synthesis_agent_passes_intake_context(mock_llm_client, sample_competitor_output, sample_market_output):
+    agent = SynthesisAgent(llm_client=mock_llm_client)
+    await agent.synthesize(
+        clarified_idea="K-comics translation tool",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+        intake_context="B2C only, mobile-first",
+    )
+    call_args = mock_llm_client.call.call_args
+    assert "User-provided context:" in call_args.kwargs["user_prompt"]
+    assert "B2C only" in call_args.kwargs["user_prompt"]
+
+
+async def test_synthesis_agent_omits_intake_label_when_empty(mock_llm_client, sample_competitor_output, sample_market_output):
+    agent = SynthesisAgent(llm_client=mock_llm_client)
+    await agent.synthesize(
+        clarified_idea="K-comics translation tool",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+        intake_context="",
+    )
+    call_args = mock_llm_client.call.call_args
+    assert "User-provided context:" not in call_args.kwargs["user_prompt"]

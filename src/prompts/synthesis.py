@@ -99,7 +99,7 @@ Produce a synthesis in this exact JSON format:
             "product_fit": "strong" | "moderate" | "weak",
             "priority": "high" | "medium" | "low",
             "rationale": "Why this priority, connecting the 4 axes",
-            "kill_reason": null
+            "kill_reason": "Requires institutional sales; no purchasing power — or null if segment is not deprioritized"
         }}
     ],
 
