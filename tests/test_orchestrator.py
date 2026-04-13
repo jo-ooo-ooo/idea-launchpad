@@ -335,3 +335,98 @@ async def test_orchestrator_deep_dive_segment(
     assert result is not None
     assert isinstance(result, SynthesisOutput)
     assert result.recommendation == Recommendation.GO
+
+
+async def test_generate_research_plan_with_intake(mock_deps):
+    mock_deps["llm_client"].call = AsyncMock(return_value=LLMResponse(
+        text=json.dumps({
+            "competitors": [
+                {"name": "Babbel", "category": "direct", "why_included": "Leading app"},
+            ],
+            "search_keywords": {
+                "market_trends": ["language learning market"],
+                "user_pain_points": ["language learning pain reddit"],
+                "market_sizing": ["language learning market size"],
+                "regulatory": [],
+                "unit_economics": ["language app CAC benchmark"],
+                "competitor_deep_dive": ["Babbel vs Duolingo review"],
+            },
+            "research_scope": {
+                "geography": "Germany",
+                "segments_to_explore": ["Corporate Professionals"],
+                "regulatory_areas": [],
+                "time_horizon": "2023-2026",
+            },
+        }),
+        input_tokens=300,
+        output_tokens=200,
+        model="claude-sonnet-4-20250514",
+    ))
+
+    intake = {
+        "target_geography": "Germany",
+        "target_segment": "Corporate professionals",
+        "known_competitors": ["Babbel", "Duolingo"],
+        "pricing_hypothesis": "freemium with $12.99/mo premium",
+        "key_concern": "Market is too crowded",
+    }
+    orch = Orchestrator(**mock_deps)
+    plan = await orch.generate_research_plan("German language app", intake=intake)
+    assert len(plan["competitors"]) == 1
+
+    # Verify intake context was included in the prompt
+    call_args = mock_deps["llm_client"].call.call_args
+    user_prompt = call_args.kwargs.get("user_prompt") or call_args.args[1]
+    assert "Germany" in user_prompt
+    assert "Babbel" in user_prompt
+    assert "Corporate professionals" in user_prompt
+
+
+async def test_run_synthesis_with_intake(
+    mock_deps, sample_competitor_output, sample_market_output
+):
+    synthesis_json = json.dumps({
+        "executive_summary": "Strong opportunity.",
+        "opportunity_scores": [{
+            "dimension_name": "Market size",
+            "evidence": "Large",
+            "reasoning": "Big market",
+            "score": 4,
+            "confidence": "high",
+            "data_gaps": [],
+        }],
+        "competitive_landscape": {
+            "positioning_summary": "White space",
+            "competitive_density": "moderate",
+            "key_differentiator_needed": "Speech AI",
+            "competitor_categories": [],
+        },
+        "pain_point_priorities": [],
+        "segment_analysis": [],
+        "key_risks": [],
+        "insufficient_data_flags": [],
+        "recommendation": "go",
+        "recommendation_narrative": "Go for it.",
+    })
+    mock_deps["llm_client"].call = AsyncMock(return_value=LLMResponse(
+        text=synthesis_json,
+        input_tokens=1000,
+        output_tokens=800,
+        model="claude-sonnet-4-20250514",
+    ))
+    intake = {"key_concern": "Too crowded", "target_segment": "Corporate"}
+    orch = Orchestrator(**mock_deps)
+    result = await orch.run_synthesis(
+        clarified_idea="German language app",
+        competitor_output=sample_competitor_output,
+        market_output=sample_market_output,
+        intake=intake,
+    )
+    assert result is not None
+    assert result.executive_summary == "Strong opportunity."
+
+    # Verify intake context was in the prompt
+    call_args = mock_deps["llm_client"].call.call_args
+    user_prompt = call_args.kwargs.get("user_prompt") or call_args.args[1]
+    assert "Too crowded" in user_prompt
+    assert "Corporate" in user_prompt

@@ -38,6 +38,25 @@ class Orchestrator:
         self.synthesis_agent = SynthesisAgent(llm_client=llm_client, logger=logger)
         self.session_id: str | None = None
 
+    @staticmethod
+    def _build_intake_context(intake: dict | None) -> str:
+        if not intake:
+            return ""
+        parts = []
+        if intake.get("target_geography"):
+            parts.append(f"Target geography: {intake['target_geography']}")
+        if intake.get("target_segment"):
+            parts.append(f"Target segment hypothesis: {intake['target_segment']}")
+        if intake.get("known_competitors"):
+            parts.append(f"Known competitors: {', '.join(intake['known_competitors'])}")
+        if intake.get("pricing_hypothesis"):
+            parts.append(f"Pricing hypothesis: {intake['pricing_hypothesis']}")
+        if intake.get("key_concern"):
+            parts.append(f"Key concern: {intake['key_concern']}")
+        if not parts:
+            return ""
+        return "User-provided context:\n" + "\n".join(parts)
+
     async def clarify_idea(self, idea: str) -> dict:
         start = time.time()
         user_prompt = CLARIFY_USER.format(idea=idea)
@@ -65,9 +84,10 @@ class Orchestrator:
                 f"Clarification response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
             ) from e
 
-    async def generate_research_plan(self, clarified_idea: str) -> dict:
+    async def generate_research_plan(self, clarified_idea: str, intake: dict | None = None) -> dict:
         start = time.time()
-        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context="")
+        intake_context = self._build_intake_context(intake)
+        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context=intake_context)
         response = await self.llm.call(
             system_prompt=PLAN_SYSTEM,
             user_prompt=user_prompt,
@@ -96,7 +116,9 @@ class Orchestrator:
         self,
         clarified_idea: str,
         research_plan: dict,
+        intake: dict | None = None,
     ) -> tuple:
+        intake_context = self._build_intake_context(intake)
         competitor_task = self.competitor_agent.research_all(
             competitors=research_plan["competitors"],
             idea_context=clarified_idea,
@@ -105,6 +127,7 @@ class Orchestrator:
             clarified_idea=clarified_idea,
             search_keywords=research_plan["search_keywords"],
             research_scope=research_plan["research_scope"],
+            intake_context=intake_context,
         )
         competitor_output, market_output = await asyncio.gather(
             competitor_task, market_task
@@ -116,12 +139,15 @@ class Orchestrator:
         clarified_idea: str,
         competitor_output,
         market_output,
+        intake: dict | None = None,
     ) -> SynthesisOutput | None:
         start = time.time()
+        intake_context = self._build_intake_context(intake)
         result, input_tokens, output_tokens = await self.synthesis_agent.synthesize(
             clarified_idea=clarified_idea,
             competitor_output=competitor_output,
             market_output=market_output,
+            intake_context=intake_context,
         )
         self.logger.log_agent_run(
             agent_name="synthesis",
@@ -192,12 +218,14 @@ class Orchestrator:
         research_plan: dict,
         existing_competitor_output: CompetitorResearchOutput,
         existing_market_output: MarketResearchOutput,
+        intake: dict | None = None,
     ) -> SynthesisOutput | None:
         focus_questions = [
             f"What are the specific pain points of the {segment_name} segment?",
             f"What is the market size and willingness to pay for the {segment_name} segment?",
             f"Which competitors most directly target the {segment_name} segment?",
         ]
+        intake_context = self._build_intake_context(intake)
         market_start = time.time()
         supplemental_market = await self.market_agent.research(
             clarified_idea=clarified_idea,
@@ -205,6 +233,7 @@ class Orchestrator:
             research_scope=research_plan["research_scope"],
             segment_focus=segment_name,
             focus_questions=focus_questions,
+            intake_context=intake_context,
         )
         if supplemental_market is None:
             return None
@@ -236,6 +265,7 @@ class Orchestrator:
             clarified_idea=clarified_idea,
             competitor_output=existing_competitor_output,
             market_output=merged_market,
+            intake_context=intake_context,
         )
         self.logger.log_agent_run(
             agent_name="deep_dive_synthesis",
