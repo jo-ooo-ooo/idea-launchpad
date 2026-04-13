@@ -55,27 +55,27 @@ def collect_intake() -> dict:
 
 def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: dict | None = None) -> str:
     lines = [
-        f"# Idea Launchpad — Synthesis Report",
-        f"",
+        "# Idea Launchpad — Synthesis Report",
+        "",
         f"**Idea:** {idea}",
         f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"**Recommendation: {synthesis.recommendation.value.upper()}**",
-        f"",
-        f"## Executive Summary",
-        f"",
+        "",
+        "## Executive Summary",
+        "",
         synthesis.executive_summary,
-        f"",
-        f"## Opportunity Scores",
-        f"",
+        "",
+        "## Opportunity Scores",
+        "",
     ]
     for ds in synthesis.opportunity_scores:
         lines.extend([
             f"### {ds.dimension_name} — Score: {ds.score}/5 (Confidence: {ds.confidence.value})",
-            f"",
+            "",
             f"**Evidence:** {ds.evidence}",
-            f"",
+            "",
             f"**Reasoning:** {ds.reasoning}",
-            f"",
+            "",
         ])
         if ds.data_gaps:
             lines.append(f"**Data gaps:** {', '.join(ds.data_gaps)}")
@@ -84,14 +84,14 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
     # Competitive Landscape
     cl = synthesis.competitive_landscape
     lines.extend([
-        f"## Competitive Landscape",
-        f"",
+        "## Competitive Landscape",
+        "",
         f"**Density:** {cl.competitive_density}",
         f"**Positioning:** {cl.positioning_summary}",
         f"**Key differentiator needed:** {cl.key_differentiator_needed}",
-        f"",
-        f"| Category | Competitors | Threat |",
-        f"|---|---|---|",
+        "",
+        "| Category | Competitors | Threat |",
+        "|---|---|---|",
     ])
     for cat in cl.competitor_categories:
         names_str = ", ".join(cat.names)
@@ -101,10 +101,10 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
     # Pain Point Priorities
     if synthesis.pain_point_priorities:
         lines.extend([
-            f"## Pain Point Priorities",
-            f"",
-            f"| # | Pain Point | Severity | Gap | Opportunity |",
-            f"|---|---|---|---|---|",
+            "## Pain Point Priorities",
+            "",
+            "| # | Pain Point | Severity | Gap | Opportunity |",
+            "|---|---|---|---|---|",
         ])
         for i, pp in enumerate(synthesis.pain_point_priorities, 1):
             lines.append(f"| {i} | {pp.pain_point} | {pp.severity} | {pp.gap_assessment} | {pp.opportunity_size} |")
@@ -113,10 +113,10 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
     # Target Segments
     if synthesis.segment_analysis:
         lines.extend([
-            f"## Target Segments",
-            f"",
-            f"| Segment | Size | WTP | Access | Fit | Priority |",
-            f"|---|---|---|---|---|---|",
+            "## Target Segments",
+            "",
+            "| Segment | Size | WTP | Access | Fit | Priority |",
+            "|---|---|---|---|---|---|",
         ])
         for seg in synthesis.segment_analysis:
             lines.append(
@@ -128,15 +128,15 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
             lines.append(f"**{seg.segment_name}:** {seg.rationale}")
             if seg.kill_reason:
                 lines.append(f"  *Deprioritized: {seg.kill_reason}*")
-        lines.append("")
+            lines.append("")
 
     # Key Risks
     if synthesis.key_risks:
         lines.extend([
-            f"## Key Risks",
-            f"",
-            f"| Risk | Likelihood | Impact | Mitigation |",
-            f"|---|---|---|---|",
+            "## Key Risks",
+            "",
+            "| Risk | Likelihood | Impact | Mitigation |",
+            "|---|---|---|---|",
         ])
         for risk in synthesis.key_risks:
             lines.append(f"| {risk.risk} | {risk.likelihood} | {risk.impact} | {risk.mitigation} |")
