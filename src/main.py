@@ -123,6 +123,7 @@ async def post_synthesis_loop(
     session_id: str,
     intake: dict | None = None,
 ) -> None:
+    intake = intake or {}
     while True:
         choice = get_user_choice(
             "\nWhat would you like to do?",
@@ -199,7 +200,6 @@ async def resume(
 ) -> None:
     session_id = state.session_id
     clarified_idea = None
-    intake = {}
     research_plan = None
 
     # Step 1: Clarification
