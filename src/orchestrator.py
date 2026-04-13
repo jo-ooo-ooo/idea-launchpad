@@ -227,6 +227,7 @@ class Orchestrator:
             market_sizing=supplemental_market.market_sizing,
             user_segments=existing_market_output.user_segments + supplemental_market.user_segments,
             regulatory_landscape=supplemental_market.regulatory_landscape,
+            unit_economics=supplemental_market.unit_economics,
             source_urls=list(set(existing_market_output.source_urls + supplemental_market.source_urls)),
         )
 

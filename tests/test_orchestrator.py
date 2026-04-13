@@ -107,10 +107,10 @@ async def test_orchestrator_logs_error_on_bad_clarification(mock_deps):
 
 
 from src.models import (
-    CompetitorResearchOutput, CompetitorEntry,
+    CompetitorResearchOutput, CompetitorEntry, PricingTier,
     MarketResearchOutput, UserPainPoint, MarketContext, MarketSizing,
-    UserSegment, RegulatoryLandscape, SynthesisOutput, DimensionScore,
-    SegmentSummary, Recommendation, ConfidenceLevel,
+    UserSegment, RegulatoryLandscape, UnitEconomics, SynthesisOutput, DimensionScore,
+    Recommendation, ConfidenceLevel,
 )
 
 
@@ -127,6 +127,9 @@ def sample_competitor_output():
             app_store_rating=None,
             user_pain_points_satisfied=["Grammar"],
             user_pain_points_unsatisfied=["Speaking"],
+            estimated_users="10M+ downloads",
+            pricing_tiers=[],
+            use_case_fit="Moderate fit — structured but no conversational practice",
             source_urls=["https://babbel.com"],
         )
     ])
@@ -137,8 +140,12 @@ def sample_market_output():
     return MarketResearchOutput(
         user_pain_points=[UserPainPoint(
             pain_point="Hard to practice speaking",
+            severity="high",
+            frequency="common",
+            existing_solutions="Expensive tutors or language exchange",
             source_description="Reddit",
             source_url="https://reddit.com/test",
+            source_count=3,
         )],
         market_context=MarketContext(
             technology_shifts=[],
@@ -147,7 +154,16 @@ def sample_market_output():
             platform_ecosystem_changes=[],
             macro_conditions=[],
         ),
-        market_sizing=MarketSizing(tam="$5B", sam="$500M", som="$50M", target_geography="Germany"),
+        market_sizing=MarketSizing(
+            tam="$5B",
+            tam_source="HolonIQ 2025",
+            sam="$500M",
+            sam_methodology="TAM × 10% DACH share",
+            som="$50M",
+            som_methodology="SAM × 10% capture",
+            target_geography="Germany",
+            confidence_note="TAM sourced, rest estimated",
+        ),
         user_segments=[UserSegment(
             segment_name="Corporate Professionals",
             description="Business users",
@@ -157,6 +173,14 @@ def sample_market_output():
         )],
         regulatory_landscape=RegulatoryLandscape(
             key_regulations=[], risks=[], uncertainty_flags=[],
+        ),
+        unit_economics=UnitEconomics(
+            benchmark_cac="$10-20",
+            benchmark_conversion_rate="3-5%",
+            benchmark_retention="D30: 15%",
+            benchmark_arpu="$10-15/mo",
+            pricing_analysis="Market supports $12.99/mo",
+            confidence_note="Education app benchmarks",
         ),
         source_urls=["https://reddit.com/test"],
     )
@@ -224,7 +248,8 @@ async def test_orchestrator_deep_dive_segment(
     mock_deps, sample_competitor_output, sample_market_output
 ):
     synthesis_json = json.dumps({
-        "dimension_scores": [{
+        "executive_summary": "Strong opportunity in the corporate language learning segment.",
+        "opportunity_scores": [{
             "dimension_name": "Market size",
             "evidence": "Large corporate segment",
             "reasoning": "50% of revenue",
@@ -232,17 +257,61 @@ async def test_orchestrator_deep_dive_segment(
             "confidence": "high",
             "data_gaps": [],
         }],
-        "segments_summary": [{"segment_name": "Corporate", "assessment": "Top priority", "priority": "high"}],
+        "competitive_landscape": {
+            "positioning_summary": "White space in B2B segment",
+            "competitive_density": "moderate",
+            "key_differentiator_needed": "B2B sales and integrations",
+            "competitor_categories": [],
+        },
+        "pain_point_priorities": [],
+        "segment_analysis": [
+            {
+                "segment_name": "Corporate",
+                "size": "medium",
+                "willingness_to_pay": "high",
+                "accessibility": "easy",
+                "product_fit": "strong",
+                "priority": "high",
+                "rationale": "Top priority segment",
+                "kill_reason": None,
+            }
+        ],
+        "key_risks": [],
         "insufficient_data_flags": [],
         "recommendation": "go",
         "recommendation_narrative": "Strong corporate opportunity.",
     })
     market_json = json.dumps({
-        "user_pain_points": [{"pain_point": "Corporate speaking gap", "source_description": "Survey", "source_url": "https://example.com"}],
+        "user_pain_points": [{
+            "pain_point": "Corporate speaking gap",
+            "severity": "high",
+            "frequency": "common",
+            "existing_solutions": "Expensive tutors",
+            "source_description": "Survey",
+            "source_url": "https://example.com",
+            "source_count": 3,
+        }],
         "market_context": {"technology_shifts": [], "regulatory_changes": [], "cultural_behavioral_trends": [], "platform_ecosystem_changes": [], "macro_conditions": []},
-        "market_sizing": {"tam": "$5B", "sam": "$500M", "som": "$50M", "target_geography": "Germany"},
+        "market_sizing": {
+            "tam": "$5B",
+            "tam_source": "HolonIQ 2025",
+            "sam": "$500M",
+            "sam_methodology": "TAM × 10% DACH share",
+            "som": "$50M",
+            "som_methodology": "SAM × 10% capture",
+            "target_geography": "Germany",
+            "confidence_note": "TAM sourced, rest estimated",
+        },
         "user_segments": [{"segment_name": "Corporate Professionals", "description": "Business", "estimated_relative_size": "medium", "primary_pain_point": "Speaking", "distinguishing_behavior": "Commuting"}],
         "regulatory_landscape": {"key_regulations": [], "risks": [], "uncertainty_flags": []},
+        "unit_economics": {
+            "benchmark_cac": "$10-20",
+            "benchmark_conversion_rate": "3-5%",
+            "benchmark_retention": "D30: 15%",
+            "benchmark_arpu": "$10-15/mo",
+            "pricing_analysis": "Market supports $12.99/mo",
+            "confidence_note": "Education app benchmarks",
+        },
         "source_urls": ["https://example.com"],
     })
     mock_deps["llm_client"].call = AsyncMock(side_effect=[
