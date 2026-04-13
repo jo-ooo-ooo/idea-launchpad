@@ -61,11 +61,11 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
         f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"**Recommendation: {synthesis.recommendation.value.upper()}**",
         f"",
-        f"## Recommendation",
+        f"## Executive Summary",
         f"",
-        synthesis.recommendation_narrative,
+        synthesis.executive_summary,
         f"",
-        f"## Dimension Scores",
+        f"## Opportunity Scores",
         f"",
     ]
     for ds in synthesis.opportunity_scores:
@@ -81,18 +81,75 @@ def format_synthesis_markdown(idea: str, synthesis: SynthesisOutput, sources: di
             lines.append(f"**Data gaps:** {', '.join(ds.data_gaps)}")
             lines.append("")
 
-    if synthesis.segment_analysis:
-        lines.extend(["## Segments", ""])
-        for seg in synthesis.segment_analysis:
-            lines.append(f"- **{seg.segment_name}** ({seg.priority.value} priority): {seg.assessment}")
+    # Competitive Landscape
+    cl = synthesis.competitive_landscape
+    lines.extend([
+        f"## Competitive Landscape",
+        f"",
+        f"**Density:** {cl.competitive_density}",
+        f"**Positioning:** {cl.positioning_summary}",
+        f"**Key differentiator needed:** {cl.key_differentiator_needed}",
+        f"",
+        f"| Category | Competitors | Threat |",
+        f"|---|---|---|",
+    ])
+    for cat in cl.competitor_categories:
+        names_str = ", ".join(cat.names)
+        lines.append(f"| {cat.category} | {names_str} | {cat.threat_level} |")
+    lines.append("")
+
+    # Pain Point Priorities
+    if synthesis.pain_point_priorities:
+        lines.extend([
+            f"## Pain Point Priorities",
+            f"",
+            f"| # | Pain Point | Severity | Gap | Opportunity |",
+            f"|---|---|---|---|---|",
+        ])
+        for i, pp in enumerate(synthesis.pain_point_priorities, 1):
+            lines.append(f"| {i} | {pp.pain_point} | {pp.severity} | {pp.gap_assessment} | {pp.opportunity_size} |")
         lines.append("")
 
+    # Target Segments
+    if synthesis.segment_analysis:
+        lines.extend([
+            f"## Target Segments",
+            f"",
+            f"| Segment | Size | WTP | Access | Fit | Priority |",
+            f"|---|---|---|---|---|---|",
+        ])
+        for seg in synthesis.segment_analysis:
+            lines.append(
+                f"| {seg.segment_name} | {seg.size} | {seg.willingness_to_pay} "
+                f"| {seg.accessibility} | {seg.product_fit} | {seg.priority} |"
+            )
+        lines.append("")
+        for seg in synthesis.segment_analysis:
+            lines.append(f"**{seg.segment_name}:** {seg.rationale}")
+            if seg.kill_reason:
+                lines.append(f"  *Deprioritized: {seg.kill_reason}*")
+        lines.append("")
+
+    # Key Risks
+    if synthesis.key_risks:
+        lines.extend([
+            f"## Key Risks",
+            f"",
+            f"| Risk | Likelihood | Impact | Mitigation |",
+            f"|---|---|---|---|",
+        ])
+        for risk in synthesis.key_risks:
+            lines.append(f"| {risk.risk} | {risk.likelihood} | {risk.impact} | {risk.mitigation} |")
+        lines.append("")
+
+    # Insufficient Data Flags
     if synthesis.insufficient_data_flags:
         lines.extend(["## Insufficient Data Flags", ""])
         for flag in synthesis.insufficient_data_flags:
             lines.append(f"- {flag}")
         lines.append("")
 
+    # Sources
     if sources:
         competitor_sources = [c for c in sources.get("competitors", []) if c.get("urls")]
         market_sources = sources.get("market", [])
