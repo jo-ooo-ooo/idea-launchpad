@@ -35,6 +35,7 @@ class CompetitorAgent:
             f"{name} product review features pricing",
             f"{name} app store reviews user complaints",
             f"{name} {idea_context} competitor analysis",
+            f"{name} pricing plans tiers",
         ]
         all_results = []
         for query in queries:

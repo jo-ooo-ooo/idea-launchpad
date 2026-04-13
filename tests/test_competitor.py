@@ -18,6 +18,12 @@ MOCK_COMPETITOR_JSON = json.dumps({
     "app_store_rating": {"score": 4.6, "review_count": 500000},
     "user_pain_points_satisfied": ["Large catalog", "Free daily access"],
     "user_pain_points_unsatisfied": ["Translation delays", "Coin prices too high"],
+    "estimated_users": "82M+ monthly active users",
+    "pricing_tiers": [
+        {"tier": "Free", "price": "$0", "key_features": "Daily free episodes with ads"},
+        {"tier": "Daily Pass+", "price": "$4.99/mo", "key_features": "Skip daily wait, no ads"},
+    ],
+    "use_case_fit": "Moderate fit — large Korean content library but focused on published webtoons, not user-uploaded or translation tools",
     "source_urls": ["https://example.com/webtoon-review"],
 })
 
@@ -119,3 +125,21 @@ async def test_competitor_agent_logs_error_on_invalid_response(mock_search_clien
     assert entries[0]["type"] == "error"
     assert entries[0]["agent_name"] == "competitor"
     assert "not valid json" in entries[0]["raw_response"]
+
+
+async def test_competitor_agent_sends_pricing_query(mock_search_client, mock_llm_client):
+    agent = CompetitorAgent(
+        llm_client=mock_llm_client,
+        search_client=mock_search_client,
+    )
+    await agent.research_competitor(
+        name="Babbel",
+        category="direct",
+        idea_context="German language app",
+    )
+    # Should have 4 search calls: 3 original + 1 pricing query
+    assert mock_search_client.search.call_count == 4
+    # The 4th call should be the pricing query
+    fourth_call_query = mock_search_client.search.call_args_list[3][0][0]
+    assert "pricing" in fourth_call_query.lower()
+    assert "Babbel" in fourth_call_query
