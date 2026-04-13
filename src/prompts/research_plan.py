@@ -32,13 +32,13 @@ Generate a research plan in this exact JSON format:
         "user_pain_points": ["keyword1 site:reddit.com", "keyword2"],
         "market_sizing": ["keyword1", "keyword2"],
         "regulatory": ["keyword1", "keyword2"],
-        "unit_economics": ["{{category}} app customer acquisition cost", "{{competitor}} conversion rate freemium", "{{category}} app D30 retention benchmark"],
-        "competitor_deep_dive": ["{{competitor1}} vs {{competitor2}} review", "best {{category}} apps 2025 comparison"]
+        "unit_economics": ["language-learning app customer acquisition cost", "Babbel conversion rate freemium to paid", "education app D30 retention benchmark"],
+        "competitor_deep_dive": ["Babbel vs Duolingo detailed review", "best language learning apps 2025 comparison"]
     }},
     "research_scope": {{
         "geography": "Primary geography with rationale",
         "segments_to_explore": ["segment1", "segment2"],
-        "regulatory_areas": ["area1"] or [],
+        "regulatory_areas": ["area1"],
         "time_horizon": "How far back/forward to look"
     }}
 }}

@@ -67,7 +67,7 @@ class Orchestrator:
 
     async def generate_research_plan(self, clarified_idea: str) -> dict:
         start = time.time()
-        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea)
+        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context="")
         response = await self.llm.call(
             system_prompt=PLAN_SYSTEM,
             user_prompt=user_prompt,
