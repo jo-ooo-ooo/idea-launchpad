@@ -13,6 +13,8 @@ from src.models import (
     RegulatoryLandscape,
     SynthesisOutput,
     Recommendation,
+    PricingTier,
+    UnitEconomics,
 )
 from src.llm_client import LLMResponse
 from src.logger import RunLogger
@@ -20,7 +22,8 @@ from src.search import SearchResult
 
 
 MOCK_SYNTHESIS_JSON = json.dumps({
-    "dimension_scores": [
+    "executive_summary": "Strong opportunity in K-comics translation. Large growing market with clear unmet need and low direct competition. Key risk is copyright enforcement.",
+    "opportunity_scores": [
         {
             "dimension_name": "Market size",
             "evidence": "TAM $15B from Statista, SAM $3B",
@@ -54,20 +57,12 @@ MOCK_SYNTHESIS_JSON = json.dumps({
             "data_gaps": ["Limited to Reddit data"],
         },
         {
-            "dimension_name": "Regulatory risk",
-            "evidence": "DMCA applies, AI translation status unclear",
-            "reasoning": "Moderate risk, manageable",
+            "dimension_name": "Unit economics viability",
+            "evidence": "Comparable reading apps see 3-7% conversion, $5-10 ARPU",
+            "reasoning": "Unit economics appear viable at $7/mo price point",
             "score": 3,
             "confidence": "low",
-            "data_gaps": ["AI translation legal precedent missing"],
-        },
-        {
-            "dimension_name": "Segment clarity",
-            "evidence": "Power readers and casual readers identified",
-            "reasoning": "Segments are distinct and actionable",
-            "score": 4,
-            "confidence": "medium",
-            "data_gaps": [],
+            "data_gaps": ["No exact translation tool benchmarks"],
         },
         {
             "dimension_name": "Market timing (why now)",
@@ -78,11 +73,45 @@ MOCK_SYNTHESIS_JSON = json.dumps({
             "data_gaps": [],
         },
     ],
-    "segments_summary": [
+    "competitive_landscape": {
+        "positioning_summary": "White space in real-time screenshot translation",
+        "competitive_density": "sparse",
+        "key_differentiator_needed": "Speed and accuracy of OCR-based translation",
+        "competitor_categories": [
+            {
+                "category": "Digital comics platforms",
+                "names": ["Webtoon", "Tapas"],
+                "threat_level": "medium",
+                "summary": "Large platforms focused on licensed translations, not user tools",
+            }
+        ],
+    },
+    "pain_point_priorities": [
+        {
+            "pain_point": "Can't read untranslated Korean comics",
+            "severity": "high",
+            "gap_assessment": "No tools exist for real-time screenshot translation",
+            "opportunity_size": "Core value proposition for power readers",
+        }
+    ],
+    "segment_analysis": [
         {
             "segment_name": "Power readers",
-            "assessment": "Most promising — high willingness to pay",
+            "size": "small",
+            "willingness_to_pay": "high",
+            "accessibility": "easy",
+            "product_fit": "strong",
             "priority": "high",
+            "rationale": "High WTP, reachable via Reddit/Discord, product directly solves pain",
+            "kill_reason": None,
+        }
+    ],
+    "key_risks": [
+        {
+            "risk": "Korean publishers enforce copyright on translated content",
+            "likelihood": "medium",
+            "impact": "high",
+            "mitigation": "Partner with publishers; position as reading aid not piracy tool",
         }
     ],
     "insufficient_data_flags": ["Pricing sensitivity"],
@@ -104,6 +133,12 @@ def sample_competitor_output():
             app_store_rating=None,
             user_pain_points_satisfied=["Large catalog"],
             user_pain_points_unsatisfied=["Translation delays"],
+            estimated_users="82M+ MAU",
+            pricing_tiers=[
+                PricingTier(tier="Free", price="$0", key_features="Daily free episodes"),
+                PricingTier(tier="Daily Pass+", price="$4.99/mo", key_features="Skip wait, no ads"),
+            ],
+            use_case_fit="Moderate — large catalog but no user-driven translation tools",
             source_urls=["https://example.com"],
         )
     ])
@@ -114,8 +149,12 @@ def sample_market_output():
     return MarketResearchOutput(
         user_pain_points=[UserPainPoint(
             pain_point="Can't read untranslated comics",
+            severity="high",
+            frequency="common",
+            existing_solutions="Wait for fan translations",
             source_description="Reddit",
             source_url="https://reddit.com/test",
+            source_count=4,
         )],
         market_context=MarketContext(
             technology_shifts=["OCR improving"],
@@ -125,7 +164,14 @@ def sample_market_output():
             macro_conditions=[],
         ),
         market_sizing=MarketSizing(
-            tam="$15B", sam="$3B", som="$150M", target_geography="US",
+            tam="$15B",
+            tam_source="Statista 2025",
+            sam="$3B",
+            sam_methodology="TAM × 20% English share",
+            som="$150M",
+            som_methodology="SAM × 5% capture",
+            target_geography="US",
+            confidence_note="TAM sourced, rest estimated",
         ),
         user_segments=[UserSegment(
             segment_name="Power readers",
@@ -138,6 +184,14 @@ def sample_market_output():
             key_regulations=["DMCA"],
             risks=["Copyright"],
             uncertainty_flags=["AI translation"],
+        ),
+        unit_economics=UnitEconomics(
+            benchmark_cac="$3-8",
+            benchmark_conversion_rate="3-7%",
+            benchmark_retention="D30: 8%",
+            benchmark_arpu="$5-10/mo",
+            pricing_analysis="Market supports $5-10/mo",
+            confidence_note="Reading app benchmarks",
         ),
         source_urls=["https://reddit.com/test"],
     )
@@ -165,7 +219,7 @@ async def test_synthesis_agent_produces_output(
         market_output=sample_market_output,
     )
     assert isinstance(output, SynthesisOutput)
-    assert len(output.dimension_scores) == 7
+    assert len(output.opportunity_scores) == 6
     assert output.recommendation == Recommendation.GO
     assert input_tokens == 2000
     assert output_tokens == 1500
@@ -210,11 +264,26 @@ async def test_synthesis_agent_logs_error_on_invalid_response(tmp_path):
                 macro_conditions=[],
             ),
             market_sizing=MarketSizing(
-                tam="$0", sam="$0", som="$0", target_geography="US",
+                tam="$0",
+                tam_source="N/A",
+                sam="$0",
+                sam_methodology="N/A",
+                som="$0",
+                som_methodology="N/A",
+                target_geography="US",
+                confidence_note="N/A",
             ),
             user_segments=[],
             regulatory_landscape=RegulatoryLandscape(
                 key_regulations=[], risks=[], uncertainty_flags=[],
+            ),
+            unit_economics=UnitEconomics(
+                benchmark_cac="N/A",
+                benchmark_conversion_rate="N/A",
+                benchmark_retention="N/A",
+                benchmark_arpu="N/A",
+                pricing_analysis="N/A",
+                confidence_note="N/A",
             ),
             source_urls=[],
         ),

@@ -32,6 +32,7 @@ class SynthesisAgent:
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
         market_output: MarketResearchOutput,
+        intake_context: str = "",
     ) -> tuple[SynthesisOutput | None, int, int]:
         competitor_data = json.dumps(
             [c.model_dump() for c in competitor_output.competitors],
@@ -39,10 +40,13 @@ class SynthesisAgent:
         )
         market_data = json.dumps(market_output.model_dump(), indent=2)
 
+        intake_block = f"User-provided context:\n{intake_context}\n" if intake_context else ""
+
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=clarified_idea,
             competitor_data=competitor_data,
             market_data=market_data,
+            intake_context=intake_block,
         )
 
         response = await self.llm.call(
