@@ -68,7 +68,7 @@ class GapSynthesisOutput(BaseModel):
     solution_completeness: SolutionCompleteness
     top_complaints: list[str]
     gap_confidence: Literal["high", "medium", "low"]
-    source_count: int
+    source_count: int = Field(ge=1)
 
 
 class BuildComplexity(str, Enum):

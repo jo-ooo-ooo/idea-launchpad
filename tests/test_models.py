@@ -87,6 +87,17 @@ def test_gap_synthesis_invalid_confidence_raises():
         )
 
 
+def test_gap_synthesis_invalid_source_count_raises():
+    with pytest.raises(ValidationError):
+        GapSynthesisOutput(
+            gap_summary="test",
+            solution_completeness=SolutionCompleteness.WELL_COVERED,
+            top_complaints=[],
+            gap_confidence="high",
+            source_count=0,  # invalid - must be ge=1
+        )
+
+
 def test_build_complexity_output():
     output = BuildComplexityOutput(
         minimal_cycle="User enters idea → sees gap summary",
