@@ -30,7 +30,6 @@ GAP_EVIDENCE_RESPONSE = json.dumps({
 })
 
 
-@pytest.mark.asyncio
 async def test_market_agent_returns_gap_evidence_output():
     llm = MagicMock()
     llm.call = AsyncMock(return_value=LLMResponse(
@@ -57,7 +56,6 @@ async def test_market_agent_returns_gap_evidence_output():
     assert result.user_pain_points[0].pain_point == "No offline mode"
 
 
-@pytest.mark.asyncio
 async def test_market_agent_returns_none_on_parse_error():
     llm = MagicMock()
     llm.call = AsyncMock(return_value=LLMResponse(
