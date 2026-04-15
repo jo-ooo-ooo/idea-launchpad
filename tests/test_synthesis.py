@@ -138,7 +138,7 @@ def sample_competitor_output():
                 PricingTier(tier="Free", price="$0", key_features="Daily free episodes"),
                 PricingTier(tier="Daily Pass+", price="$4.99/mo", key_features="Skip wait, no ads"),
             ],
-            use_case_fit="Moderate — large catalog but no user-driven translation tools",
+            solution_completeness_note="Partially solves the problem — covers discovery but lacks gap analysis tools",
             source_urls=["https://example.com"],
         )
     ])

@@ -129,7 +129,7 @@ def sample_competitor_output():
             user_pain_points_unsatisfied=["Speaking"],
             estimated_users="10M+ downloads",
             pricing_tiers=[],
-            use_case_fit="Moderate fit — structured but no conversational practice",
+            solution_completeness_note="Partially covers the use case — handles browsing but not research or synthesis",
             source_urls=["https://babbel.com"],
         )
     ])
