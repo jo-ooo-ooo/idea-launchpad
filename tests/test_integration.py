@@ -4,192 +4,190 @@ from unittest.mock import AsyncMock, MagicMock
 from src.orchestrator import Orchestrator
 from src.llm_client import LLMResponse
 from src.search import SearchResult
-from src.models import Recommendation
+from src.models import (
+    GapSynthesisOutput, BuildComplexityOutput, SolutionCompleteness, BuildComplexity,
+    CompetitorResearchOutput, CompetitorEntry, CompetitorCategory, GapEvidenceOutput, UserPainPoint,
+)
 
 
 CLARIFICATION_RESPONSE = json.dumps({
     "is_clear": True,
     "interpretations": [],
-    "reasoning": "The idea is specific",
+    "reasoning": "The idea is specific enough.",
 })
 
 RESEARCH_PLAN_RESPONSE = json.dumps({
     "competitors": [
-        {"name": "Webtoon", "category": "direct", "why_included": "Largest platform"},
+        {"name": "ProductHunt", "category": "direct", "why_included": "Largest launch platform"},
+        {"name": "Indie Hackers", "category": "indirect", "why_included": "Community validation"},
     ],
     "search_keywords": {
-        "market_trends": ["K-comics"],
-        "user_pain_points": ["manhwa site:reddit.com"],
-        "market_sizing": ["digital comics market"],
-        "regulatory": ["copyright"],
-    },
-    "research_scope": {
-        "geography": "US",
-        "segments_to_explore": ["power readers"],
-        "regulatory_areas": ["copyright"],
-        "time_horizon": "2023-2026",
+        "user_complaints": ["validate side project idea site:reddit.com"],
+        "gap_evidence": ["side project idea validation frustrations"],
     },
 })
 
-COMPETITOR_RESPONSE = json.dumps({
-    "name": "Webtoon",
+COMPETITOR_RESPONSE_PH = json.dumps({
+    "name": "ProductHunt",
     "category": "direct",
-    "description": "Digital comics platform",
+    "description": "Product discovery and launch platform",
     "monetization_model": "Freemium",
-    "key_features": ["Daily episodes"],
-    "main_user_flow": "Browse and read",
+    "key_features": ["launches", "upvotes", "discussion"],
+    "main_user_flow": "Submit product, community upvotes",
     "app_store_rating": None,
-    "user_pain_points_satisfied": ["Large catalog"],
-    "user_pain_points_unsatisfied": ["Translation delays"],
-    "source_urls": ["https://example.com"],
+    "user_pain_points_satisfied": ["exposure to early adopters"],
+    "user_pain_points_unsatisfied": ["no validation before launch", "no gap analysis"],
+    "estimated_users": "5M MAU",
+    "pricing_tiers": [],
+    "solution_completeness_note": "Covers post-build discovery only. No pre-build validation.",
+    "source_urls": ["https://producthunt.com"],
 })
 
-MARKET_RESPONSE = json.dumps({
+COMPETITOR_RESPONSE_IH = json.dumps({
+    "name": "Indie Hackers",
+    "category": "indirect",
+    "description": "Community for indie founders",
+    "monetization_model": "Free",
+    "key_features": ["forum", "revenue sharing"],
+    "main_user_flow": "Post question, get community advice",
+    "app_store_rating": None,
+    "user_pain_points_satisfied": ["community support"],
+    "user_pain_points_unsatisfied": ["manual and slow", "opinion-based not data-based"],
+    "estimated_users": "1M MAU",
+    "pricing_tiers": [],
+    "solution_completeness_note": "Community opinions, not structured research.",
+    "source_urls": ["https://indiehackers.com"],
+})
+
+GAP_EVIDENCE_RESPONSE = json.dumps({
     "user_pain_points": [
         {
-            "pain_point": "Translation quality",
+            "pain_point": "No automated way to check if an idea already exists",
             "severity": "high",
             "frequency": "common",
-            "existing_solutions": "Machine translation",
-            "source_description": "Reddit",
-            "source_url": "https://reddit.com/test",
-            "source_count": 1,
-        }
-    ],
-    "market_context": {
-        "technology_shifts": ["OCR"],
-        "regulatory_changes": [],
-        "cultural_behavioral_trends": ["K-wave"],
-        "platform_ecosystem_changes": [],
-        "macro_conditions": [],
-    },
-    "market_sizing": {
-        "tam": "$15B",
-        "tam_source": "Industry report",
-        "sam": "$3B",
-        "sam_methodology": "US digital comics market",
-        "som": "$150M",
-        "som_methodology": "1% of SAM",
-        "target_geography": "US",
-        "confidence_note": "Estimates based on public data",
-    },
-    "user_segments": [
+            "existing_solutions": "Manual Google search",
+            "source_description": "Reddit r/SideProject",
+            "source_url": "https://reddit.com/r/sideproject/test",
+            "source_count": 12,
+        },
         {
-            "segment_name": "Power readers",
-            "description": "10+ series",
-            "estimated_relative_size": "small",
-            "primary_pain_point": "Content",
-            "distinguishing_behavior": "Multi-platform",
-        }
+            "pain_point": "Hard to find real user complaints about existing products",
+            "severity": "medium",
+            "frequency": "common",
+            "existing_solutions": "App store manual browsing",
+            "source_description": "IndieHackers forum",
+            "source_url": "https://indiehackers.com/post/test",
+            "source_count": 6,
+        },
     ],
-    "regulatory_landscape": {"key_regulations": ["DMCA"], "risks": ["Copyright"], "uncertainty_flags": ["AI translation"]},
-    "unit_economics": {
-        "benchmark_cac": "$10",
-        "benchmark_conversion_rate": "3%",
-        "benchmark_retention": "60% month-1",
-        "benchmark_arpu": "$5/month",
-        "pricing_analysis": "Freemium with premium tier",
-        "confidence_note": "Based on comparable apps",
-    },
-    "source_urls": ["https://reddit.com/test"],
+    "source_urls": [
+        "https://reddit.com/r/sideproject/test",
+        "https://indiehackers.com/post/test",
+    ],
 })
 
-SYNTHESIS_RESPONSE = json.dumps({
-    "executive_summary": "Strong opportunity in K-comics translation market.",
-    "opportunity_scores": [
-        {"dimension_name": f"Dim {i}", "evidence": "E", "reasoning": "R", "score": 4, "confidence": "high", "data_gaps": []}
-        for i in range(7)
+GAP_SYNTHESIS_RESPONSE = json.dumps({
+    "gap_summary": "Existing platforms cover post-build exposure (ProductHunt) and community opinions (Indie Hackers) but none automate pre-build validation — checking if the idea exists and where the real gaps are.",
+    "solution_completeness": "poorly-covered",
+    "top_complaints": [
+        "No automated competitor discovery",
+        "Gap analysis requires manual research",
+        "Community feedback is opinion-based, not data-driven",
     ],
-    "competitive_landscape": {
-        "positioning_summary": "Differentiated by translation quality",
-        "competitive_density": "moderate",
-        "key_differentiator_needed": "Accurate human-quality translation",
-        "competitor_categories": [
-            {"category": "direct", "names": ["Webtoon"], "threat_level": "high", "summary": "Dominant platform"}
+    "gap_confidence": "high",
+    "source_count": 18,
+})
+
+BUILD_COMPLEXITY_RESPONSE = json.dumps({
+    "minimal_cycle": "User enters idea → CLI returns gap summary with top complaints and solution completeness rating",
+    "tools": [
+        {"tool": "Claude API", "use_case": "LLM orchestration and synthesis", "shortcut_level": "replaces"},
+        {"tool": "Tavily API", "use_case": "Web search for competitor research and gap evidence", "shortcut_level": "replaces"},
+        {"tool": "n8n", "use_case": "Workflow automation if adding webhook triggers", "shortcut_level": "complements"},
+    ],
+    "services_needed": [
+        {"service": "Anthropic API", "why_needed": "Powers all LLM calls", "cost_note": "paid"},
+        {"service": "Tavily API", "why_needed": "Powers web search", "cost_note": "paid, free tier available"},
+    ],
+    "complexity": "month-long",
+    "biggest_unknowns": [
+        "How to score gap evidence quality across sources",
+        "Whether CLI UX is sufficient or a web UI is needed",
+    ],
+})
+
+
+def _make_competitor_output():
+    return CompetitorResearchOutput(competitors=[
+        CompetitorEntry(
+            name="ProductHunt", category=CompetitorCategory.DIRECT,
+            description="Product discovery and launch platform", monetization_model="Freemium",
+            key_features=["launches", "upvotes"], main_user_flow="Submit, get upvotes",
+            app_store_rating=None, user_pain_points_satisfied=["exposure"],
+            user_pain_points_unsatisfied=["no validation"], estimated_users="5M MAU",
+            pricing_tiers=[], solution_completeness_note="Post-build discovery only.",
+            source_urls=["https://producthunt.com"],
+        ),
+        CompetitorEntry(
+            name="Indie Hackers", category=CompetitorCategory.INDIRECT,
+            description="Community for indie founders", monetization_model="Free",
+            key_features=["forum"], main_user_flow="Post question, get advice",
+            app_store_rating=None, user_pain_points_satisfied=["community support"],
+            user_pain_points_unsatisfied=["manual and slow"], estimated_users="1M MAU",
+            pricing_tiers=[], solution_completeness_note="Community opinions, not structured research.",
+            source_urls=["https://indiehackers.com"],
+        ),
+    ])
+
+
+def _make_gap_evidence():
+    return GapEvidenceOutput(
+        user_pain_points=[
+            UserPainPoint(
+                pain_point="No automated way to check if an idea already exists",
+                severity="high", frequency="common",
+                existing_solutions="Manual Google search",
+                source_description="Reddit r/SideProject",
+                source_url="https://reddit.com/r/sideproject/test",
+                source_count=12,
+            ),
+            UserPainPoint(
+                pain_point="Hard to find real user complaints about existing products",
+                severity="medium", frequency="common",
+                existing_solutions="App store manual browsing",
+                source_description="IndieHackers forum",
+                source_url="https://indiehackers.com/post/test",
+                source_count=6,
+            ),
         ],
-    },
-    "pain_point_priorities": [
-        {
-            "pain_point": "Translation quality",
-            "severity": "high",
-            "gap_assessment": "No high-quality solution exists",
-            "opportunity_size": "Large",
-        }
-    ],
-    "segment_analysis": [
-        {
-            "segment_name": "Power readers",
-            "size": "small",
-            "willingness_to_pay": "high",
-            "accessibility": "moderate",
-            "product_fit": "strong",
-            "priority": "high",
-            "rationale": "High engagement and willingness to pay",
-            "kill_reason": None,
-        }
-    ],
-    "key_risks": [
-        {
-            "risk": "Copyright infringement",
-            "likelihood": "medium",
-            "impact": "high",
-            "mitigation": "License content from publishers",
-        }
-    ],
-    "insufficient_data_flags": [],
-    "recommendation": "go",
-    "recommendation_narrative": "Strong opportunity",
-})
+        source_urls=["https://reddit.com/r/sideproject/test", "https://indiehackers.com/post/test"],
+    )
 
 
-@pytest.mark.asyncio
-async def test_full_flow_end_to_end(tmp_path):
-    """Test the complete orchestrator flow with mocked dependencies."""
+async def test_full_flow_to_gap_synthesis():
+    """Test the flow from clarification through gap synthesis (steps 1-3+synthesis).
 
-    # Track which call we're on to return different responses
-    call_count = 0
-    responses = [
-        CLARIFICATION_RESPONSE,
-        RESEARCH_PLAN_RESPONSE,
-        COMPETITOR_RESPONSE,
-        MARKET_RESPONSE,
-        SYNTHESIS_RESPONSE,
-    ]
-
-    async def mock_llm_call(**kwargs):
-        nonlocal call_count
-        # Route by system_prompt content so parallel calls get the right response.
-        system_prompt = kwargs.get("system_prompt", "")
-        if "pm clarify" in system_prompt.lower():
-            text = CLARIFICATION_RESPONSE
-        elif "product research planner" in system_prompt.lower():
-            text = RESEARCH_PLAN_RESPONSE
-        elif "competitor research analyst" in system_prompt.lower():
-            text = COMPETITOR_RESPONSE
-        elif "market research analyst" in system_prompt.lower():
-            text = MARKET_RESPONSE
-        elif "synthesis analyst" in system_prompt.lower():
-            text = SYNTHESIS_RESPONSE
-        else:
-            text = responses[min(call_count, len(responses) - 1)]
-        call_count += 1
-        return LLMResponse(text=text, input_tokens=100, output_tokens=100, model="test")
-
+    The parallel competitor + gap evidence phase is mocked at agent level to avoid
+    asyncio.gather non-determinism with sequential LLM side_effect lists.
+    """
     llm = MagicMock()
-    llm.model = "test-model"
-    llm.call = mock_llm_call
+    llm.model = "claude-test"
+    llm.call = AsyncMock(side_effect=[
+        LLMResponse(text=CLARIFICATION_RESPONSE, model="claude-test", input_tokens=100, output_tokens=50),
+        LLMResponse(text=RESEARCH_PLAN_RESPONSE, model="claude-test", input_tokens=150, output_tokens=80),
+        LLMResponse(text=GAP_SYNTHESIS_RESPONSE, model="claude-test", input_tokens=300, output_tokens=120),
+    ])
 
     search = MagicMock()
     search.search = AsyncMock(return_value=[
-        SearchResult(title="Result", url="https://example.com", content="Content", score=0.9),
+        SearchResult(url="https://example.com", title="Test", content="content", score=0.9)
     ])
-    search.fetch_page = AsyncMock(return_value="Page text")
+    search.fetch_page = AsyncMock(return_value=None)
 
-    from src.checkpoint import CheckpointManager
-    from src.logger import RunLogger
-
-    checkpoint = CheckpointManager(session_dir=str(tmp_path / "sessions"))
-    logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="integration-test")
+    checkpoint = MagicMock()
+    logger = MagicMock()
+    logger.log_agent_run = MagicMock()
+    logger.log_error = MagicMock()
 
     orch = Orchestrator(
         llm_client=llm,
@@ -198,20 +196,120 @@ async def test_full_flow_end_to_end(tmp_path):
         logger=logger,
     )
 
-    # Step 1: Clarify
-    clarification = await orch.clarify_idea("K-comics translation tool")
+    # Mock parallel phase at agent level to avoid asyncio.gather ordering issues
+    orch.competitor_agent.research_all = AsyncMock(return_value=_make_competitor_output())
+    orch.market_agent.research = AsyncMock(return_value=_make_gap_evidence())
+
+    clarification = await orch.clarify_idea("A tool to check if your side project idea already exists")
     assert clarification["is_clear"] is True
 
-    # Step 2: Research plan
-    plan = await orch.generate_research_plan("K-comics translation tool")
-    assert len(plan["competitors"]) >= 1
+    research_plan = await orch.generate_research_plan("A tool to check if your side project idea already exists")
+    assert len(research_plan["competitors"]) == 2
 
-    # Step 3: Research
-    comp_output, market_output = await orch.run_research("K-comics translation tool", plan)
-    assert comp_output is not None
-    assert market_output is not None
+    competitor_output, gap_evidence = await orch.run_research(
+        "A tool to check if your side project idea already exists",
+        research_plan,
+    )
+    assert len(competitor_output.competitors) == 2
+    assert gap_evidence is not None
+    assert len(gap_evidence.user_pain_points) == 2
 
-    # Step 4: Synthesis
-    synthesis = await orch.run_synthesis("K-comics translation tool", comp_output, market_output)
-    assert synthesis is not None
-    assert synthesis.recommendation == Recommendation.GO
+    gap_synthesis = await orch.run_gap_synthesis(
+        "A tool to check if your side project idea already exists",
+        competitor_output,
+        gap_evidence,
+    )
+    assert isinstance(gap_synthesis, GapSynthesisOutput)
+    assert gap_synthesis.solution_completeness == SolutionCompleteness.POORLY_COVERED
+    assert gap_synthesis.gap_confidence == "high"
+    assert len(gap_synthesis.top_complaints) == 3
+
+
+async def test_full_flow_with_build_complexity():
+    """Test the conditional step 5: build complexity assessment."""
+    llm = MagicMock()
+    llm.model = "claude-test"
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=BUILD_COMPLEXITY_RESPONSE,
+        model="claude-test",
+        input_tokens=250,
+        output_tokens=130,
+    ))
+
+    search = MagicMock()
+    search.search = AsyncMock(return_value=[
+        SearchResult(url="https://example.com", title="Tool", content="content", score=0.8)
+    ])
+    search.fetch_page = AsyncMock(return_value=None)
+
+    checkpoint = MagicMock()
+    logger = MagicMock()
+    logger.log_agent_run = MagicMock()
+    logger.log_error = MagicMock()
+
+    orch = Orchestrator(
+        llm_client=llm,
+        search_client=search,
+        checkpoint_mgr=checkpoint,
+        logger=logger,
+    )
+
+    gap_synthesis = GapSynthesisOutput(
+        gap_summary="Existing platforms don't automate pre-build validation.",
+        solution_completeness=SolutionCompleteness.POORLY_COVERED,
+        top_complaints=["No automated competitor discovery"],
+        gap_confidence="high",
+        source_count=18,
+    )
+
+    build_complexity = await orch.run_build_complexity(
+        "A tool to check if your side project idea already exists",
+        gap_synthesis,
+    )
+    assert isinstance(build_complexity, BuildComplexityOutput)
+    assert build_complexity.complexity == BuildComplexity.MONTH_LONG
+    assert len(build_complexity.tools) == 3
+    assert len(build_complexity.services_needed) == 2
+
+
+def test_format_report_gap_only():
+    from src.main import format_report
+    from src.models import CompetitorResearchOutput, CompetitorEntry, CompetitorCategory
+
+    competitor_output = CompetitorResearchOutput(competitors=[
+        CompetitorEntry(
+            name="ProductHunt",
+            category=CompetitorCategory.DIRECT,
+            description="Discovery platform",
+            monetization_model="Freemium",
+            key_features=[],
+            main_user_flow="submit and vote",
+            app_store_rating=None,
+            user_pain_points_satisfied=[],
+            user_pain_points_unsatisfied=["no validation"],
+            estimated_users="5M",
+            pricing_tiers=[],
+            solution_completeness_note="Post-build only.",
+            source_urls=["https://producthunt.com"],
+        )
+    ])
+
+    gap_synthesis = GapSynthesisOutput(
+        gap_summary="No pre-build validation exists.",
+        solution_completeness=SolutionCompleteness.POORLY_COVERED,
+        top_complaints=["no automation"],
+        gap_confidence="high",
+        source_count=5,
+    )
+
+    report = format_report(
+        clarified_idea="Pre-flight check for side projects",
+        gap_synthesis=gap_synthesis,
+        competitor_output=competitor_output,
+    )
+
+    assert "Ship or Skip" in report
+    assert "No pre-build validation" in report
+    assert "ProductHunt" in report
+    assert "no automation" in report
+    assert "Build Reality Check" not in report
