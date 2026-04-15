@@ -8,6 +8,57 @@ from src.models import GapEvidenceOutput
 from src.prompts.market import SYSTEM_PROMPT as MARKET_SYSTEM
 from src.prompts.competitor import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.prompts.research_plan import SYSTEM_PROMPT as PLAN_SYSTEM, USER_PROMPT_TEMPLATE as PLAN_USER
+from src.agents.synthesis import SynthesisAgent
+from src.models import (
+    CompetitorEntry, CompetitorCategory, CompetitorResearchOutput,
+    UserPainPoint, GapEvidenceOutput, GapSynthesisOutput, SolutionCompleteness,
+)
+from src.prompts.synthesis import SYSTEM_PROMPT as SYNTH_SYSTEM
+
+
+GAP_SYNTHESIS_RESPONSE = json.dumps({
+    "gap_summary": "Existing tools cover discovery but not integration. Users consistently complain about the lack of API support.",
+    "solution_completeness": "partially-covered",
+    "top_complaints": ["no API", "poor mobile UX", "no offline mode"],
+    "gap_confidence": "high",
+    "source_count": 7,
+})
+
+
+def make_competitor_output():
+    entry = CompetitorEntry(
+        name="Notion",
+        category=CompetitorCategory.DIRECT,
+        description="All-in-one workspace",
+        monetization_model="Freemium",
+        key_features=["docs"],
+        main_user_flow="Create pages",
+        app_store_rating=None,
+        user_pain_points_satisfied=["flexible"],
+        user_pain_points_unsatisfied=["no API"],
+        estimated_users="30M+",
+        pricing_tiers=[],
+        solution_completeness_note="Partially covers the use case.",
+        source_urls=["https://notion.so"],
+    )
+    return CompetitorResearchOutput(competitors=[entry])
+
+
+def make_gap_evidence():
+    return GapEvidenceOutput(
+        user_pain_points=[
+            UserPainPoint(
+                pain_point="No API",
+                severity="high",
+                frequency="common",
+                existing_solutions="None",
+                source_description="Reddit",
+                source_url="https://reddit.com/test",
+                source_count=5,
+            )
+        ],
+        source_urls=["https://reddit.com/test"],
+    )
 
 
 def make_search_result(url="https://example.com", title="Test", content="content", score=0.9):
@@ -114,3 +165,56 @@ def test_research_plan_prompt_no_research_scope():
 
 def test_research_plan_prompt_no_intake_context():
     assert "intake_context" not in PLAN_USER
+
+
+async def test_synthesis_agent_returns_gap_synthesis_output():
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=GAP_SYNTHESIS_RESPONSE,
+        model="claude-test",
+        input_tokens=200,
+        output_tokens=100,
+    ))
+
+    agent = SynthesisAgent(llm_client=llm)
+    result, input_tokens, output_tokens = await agent.synthesize(
+        clarified_idea="A workspace with API access",
+        competitor_output=make_competitor_output(),
+        gap_evidence=make_gap_evidence(),
+    )
+
+    assert isinstance(result, GapSynthesisOutput)
+    assert result.solution_completeness == SolutionCompleteness.PARTIALLY_COVERED
+    assert result.gap_confidence == "high"
+    assert input_tokens == 200
+    assert output_tokens == 100
+
+
+async def test_synthesis_agent_returns_none_on_parse_error():
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json",
+        model="claude-test",
+        input_tokens=100,
+        output_tokens=10,
+    ))
+
+    agent = SynthesisAgent(llm_client=llm)
+    result, _, _ = await agent.synthesize(
+        clarified_idea="test",
+        competitor_output=make_competitor_output(),
+        gap_evidence=make_gap_evidence(),
+    )
+    assert result is None
+
+
+def test_synthesis_agent_has_no_answer_question_method():
+    agent = SynthesisAgent(llm_client=MagicMock())
+    assert not hasattr(agent, "answer_question")
+    assert not hasattr(agent, "answer_with_search")
+
+
+def test_synthesis_system_prompt_no_recommendation():
+    assert "go/no-go" not in SYNTH_SYSTEM.lower()
+    assert "recommendation" not in SYNTH_SYSTEM.lower()
+    assert "gap" in SYNTH_SYSTEM.lower()
