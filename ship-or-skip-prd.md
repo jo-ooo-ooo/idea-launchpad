@@ -2,11 +2,13 @@
 
 ## Problem Statement
 
-Vibe coders — solo builders who build with AI tools — frequently build things that already exist. Before committing weeks to a side project, the right first question is: does this already exist, and is the gap worth filling?
+There's a fun saying that vibe coders frequently build things that already exist — there are thousands of to-do apps, expense tracking tools, and recipe agents. I have built all of them, and have more ideas coming while I identified there's a pain point.
+
+While the cost of building has dropped to near zero, the more important question is: why are you spending your tokens building this? Before committing weeks to a brilliant idea, the right first question is: does this already exist, and is the gap worth filling?
 
 Answering that question manually means searching Product Hunt, scrolling Reddit, reading app store reviews, and synthesizing it all yourself. Ship or Skip automates that pre-flight check and adds something manual research misses: an honest, sourced assessment of whether the gap is real and what it would actually take to build.
 
-The tool is not a go/no-go oracle. It gives the builder the information to make that call themselves.
+The tool is not a go/no-go oracle. It gives the builder the information to make that call themselves. I built this as a side project to explore and learn AI systems better. I did not run the idea on this agent beforehand, because, well, it didn't exist.
 
 ---
 
@@ -22,11 +24,11 @@ A pre-flight check for side project ideas. Takes a vague idea as input, finds wh
 
 ---
 
-## V2 Scope
+## V1 Scope
 
-V2 covers: **idea clarification → competitor sweep → gap analysis → personal fit checkpoint → build reality check (optional).**
+V1 covers: **idea clarification → competitor sweep → gap analysis → personal fit checkpoint → build reality check (optional).**
 
-Out of scope for V2:
+Out of scope for V1:
 - Market sizing (TAM/SAM/SOM)
 - Regulatory landscape
 - Unit economics
@@ -162,8 +164,8 @@ The gap confidence level in the synthesis output reflects this directly.
 
 ---
 
-## Relationship to V1
+## Codebase Origin
 
-V1 (Idea Launchpad) targeted PMs at small companies who needed market research — competitor landscape, TAM/SAM/SOM, regulatory analysis, segment scoring. V2 targets vibe coders who need a faster, narrower pre-flight check focused on the gap and the build reality, not market sizing.
+Ship or Skip is built on top of Idea Launchpad, an earlier prototype that targeted PMs doing market research — competitor landscape, TAM/SAM/SOM, regulatory analysis, segment scoring. That framing was wrong for vibe coders, so the product was repositioned.
 
-The underlying infrastructure (LLM client, search client, checkpointing, logging, orchestrator pattern) carries forward. The competitor agent is largely reused. The market research agent is refocused to gap evidence only. The synthesis and output layers are rewritten.
+The underlying infrastructure carries forward: LLM client, search client, checkpointing, logging, and the orchestrator pattern. The competitor agent is largely reused. The market research agent is refocused to gap evidence only. The synthesis and output layers are rewritten for the new flow.
