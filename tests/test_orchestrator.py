@@ -37,37 +37,6 @@ RESEARCH_PLAN_RESPONSE = json.dumps({
     },
 })
 
-COMPETITOR_RESPONSE = json.dumps({
-    "name": "ProductHunt",
-    "category": "direct",
-    "description": "Product discovery platform",
-    "monetization_model": "Freemium",
-    "key_features": ["launches"],
-    "main_user_flow": "Submit and vote",
-    "app_store_rating": None,
-    "user_pain_points_satisfied": ["exposure"],
-    "user_pain_points_unsatisfied": ["no gap analysis"],
-    "estimated_users": "5M MAU",
-    "pricing_tiers": [],
-    "solution_completeness_note": "Covers discovery only, not validation.",
-    "source_urls": ["https://producthunt.com"],
-})
-
-GAP_EVIDENCE_RESPONSE = json.dumps({
-    "user_pain_points": [
-        {
-            "pain_point": "No structured validation",
-            "severity": "high",
-            "frequency": "common",
-            "existing_solutions": "Manual search",
-            "source_description": "Reddit",
-            "source_url": "https://reddit.com/test",
-            "source_count": 4,
-        }
-    ],
-    "source_urls": ["https://reddit.com/test"],
-})
-
 GAP_SYNTHESIS_RESPONSE = json.dumps({
     "gap_summary": "Existing tools cover discovery but not structured gap analysis.",
     "solution_completeness": "partially-covered",
