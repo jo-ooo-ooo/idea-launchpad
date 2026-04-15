@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 
@@ -101,13 +102,16 @@ class Orchestrator:
         clarified_idea: str,
         research_plan: dict,
     ) -> tuple[CompetitorResearchOutput, GapEvidenceOutput | None]:
-        competitor_output = await self.competitor_agent.research_all(
+        competitor_task = self.competitor_agent.research_all(
             competitors=research_plan["competitors"],
             idea_context=clarified_idea,
         )
-        gap_evidence = await self.market_agent.research(
+        market_task = self.market_agent.research(
             clarified_idea=clarified_idea,
             search_keywords=research_plan["search_keywords"],
+        )
+        competitor_output, gap_evidence = await asyncio.gather(
+            competitor_task, market_task
         )
         return competitor_output, gap_evidence
 

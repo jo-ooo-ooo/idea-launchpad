@@ -112,12 +112,47 @@ async def test_orchestrator_generate_research_plan_no_intake():
 
 @pytest.mark.asyncio
 async def test_orchestrator_run_research_returns_competitor_and_gap_evidence():
-    orch, _, _ = make_orch([COMPETITOR_RESPONSE, GAP_EVIDENCE_RESPONSE])
-    from src.models import CompetitorResearchOutput, GapEvidenceOutput
+    orch, _, _ = make_orch([])  # empty — we won't use the LLM mock
+    from src.models import (
+        CompetitorResearchOutput, CompetitorEntry, CompetitorCategory,
+        GapEvidenceOutput, UserPainPoint,
+    )
+
+    # Mock at agent level — avoids ordering issues with asyncio.gather
+    expected_competitor = CompetitorResearchOutput(competitors=[
+        CompetitorEntry(
+            name="ProductHunt", category=CompetitorCategory.DIRECT,
+            description="Discovery platform", monetization_model="Freemium",
+            key_features=[], main_user_flow="submit and vote",
+            app_store_rating=None, user_pain_points_satisfied=[],
+            user_pain_points_unsatisfied=["no gap analysis"],
+            estimated_users="5M MAU", pricing_tiers=[],
+            solution_completeness_note="Covers discovery only.",
+            source_urls=["https://producthunt.com"],
+        )
+    ])
+    expected_gap_evidence = GapEvidenceOutput(
+        user_pain_points=[
+            UserPainPoint(
+                pain_point="No structured validation", severity="high",
+                frequency="common", existing_solutions="Manual search",
+                source_description="Reddit", source_url="https://reddit.com/test",
+                source_count=4,
+            )
+        ],
+        source_urls=["https://reddit.com/test"],
+    )
+
+    orch.competitor_agent.research_all = AsyncMock(return_value=expected_competitor)
+    orch.market_agent.research = AsyncMock(return_value=expected_gap_evidence)
+
     research_plan = json.loads(RESEARCH_PLAN_RESPONSE)
     competitor_output, gap_evidence = await orch.run_research("test idea", research_plan)
+
     assert isinstance(competitor_output, CompetitorResearchOutput)
     assert isinstance(gap_evidence, GapEvidenceOutput)
+    assert competitor_output.competitors[0].name == "ProductHunt"
+    assert gap_evidence.user_pain_points[0].pain_point == "No structured validation"
 
 
 @pytest.mark.asyncio
