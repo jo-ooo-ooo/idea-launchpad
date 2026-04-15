@@ -229,7 +229,7 @@ async def run() -> None:
 
     if choice != "The gap is real and I want to build this":
         md = format_report(clarified_idea, gap_synthesis, competitor_output)
-        output_path = Path(f"sessions/{session_id}/report.md")
+        output_path = Path(config.session_dir) / session_id / "report.md"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(md)
         print(f"\nReport saved to {output_path}")
@@ -257,7 +257,7 @@ async def run() -> None:
         for unknown in build_complexity.biggest_unknowns:
             print(f"  - {unknown}")
 
-    output_path = Path(f"sessions/{session_id}/report.md")
+    output_path = Path(config.session_dir) / session_id / "report.md"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(md)
     print(f"\nFull report saved to {output_path}")

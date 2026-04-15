@@ -18,10 +18,10 @@ class CheckpointManager:
     STEPS_ORDER = [
         "created",
         "clarification",
-        "research_plan",
         "competitor_research",
-        "market_research",
-        "synthesis",
+        "gap_evidence",
+        "gap_synthesis",
+        "build_complexity",
     ]
 
     def __init__(self, session_dir: str = "sessions"):
