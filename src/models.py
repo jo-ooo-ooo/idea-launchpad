@@ -34,18 +34,12 @@ class CompetitorEntry(BaseModel):
     user_pain_points_unsatisfied: list[str]
     estimated_users: str
     pricing_tiers: list[PricingTier]
-    use_case_fit: str
+    solution_completeness_note: str
     source_urls: list[str]
 
 
 class CompetitorResearchOutput(BaseModel):
     competitors: list[CompetitorEntry]
-
-
-class RelativeSize(str, Enum):
-    LARGE = "large"
-    MEDIUM = "medium"
-    SMALL = "small"
 
 
 class UserPainPoint(BaseModel):
@@ -58,125 +52,46 @@ class UserPainPoint(BaseModel):
     source_count: int = Field(ge=1)
 
 
-class MarketContext(BaseModel):
-    technology_shifts: list[str]
-    regulatory_changes: list[str]
-    cultural_behavioral_trends: list[str]
-    platform_ecosystem_changes: list[str]
-    macro_conditions: list[str]
-
-
-class MarketSizing(BaseModel):
-    tam: str
-    tam_source: str
-    sam: str
-    sam_methodology: str
-    som: str
-    som_methodology: str
-    target_geography: str
-    confidence_note: str
-
-
-class UserSegment(BaseModel):
-    segment_name: str
-    description: str
-    estimated_relative_size: RelativeSize
-    primary_pain_point: str
-    distinguishing_behavior: str
-
-
-class RegulatoryLandscape(BaseModel):
-    key_regulations: list[str]
-    risks: list[str]
-    uncertainty_flags: list[str]
-
-
-class UnitEconomics(BaseModel):
-    benchmark_cac: str
-    benchmark_conversion_rate: str
-    benchmark_retention: str
-    benchmark_arpu: str
-    pricing_analysis: str
-    confidence_note: str
-
-
-class MarketResearchOutput(BaseModel):
+class GapEvidenceOutput(BaseModel):
     user_pain_points: list[UserPainPoint]
-    market_context: MarketContext
-    market_sizing: MarketSizing
-    user_segments: list[UserSegment]
-    regulatory_landscape: RegulatoryLandscape
-    unit_economics: UnitEconomics
     source_urls: list[str]
 
 
-class ConfidenceLevel(str, Enum):
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+class SolutionCompleteness(str, Enum):
+    WELL_COVERED = "well-covered"
+    PARTIALLY_COVERED = "partially-covered"
+    POORLY_COVERED = "poorly-covered"
 
 
-class Recommendation(str, Enum):
-    GO = "go"
-    CAUTIOUS_GO = "cautious-go"
-    DO_NOT_PROCEED = "do-not-proceed"
+class GapSynthesisOutput(BaseModel):
+    gap_summary: str
+    solution_completeness: SolutionCompleteness
+    top_complaints: list[str]
+    gap_confidence: Literal["high", "medium", "low"]
+    source_count: int
 
 
-class DimensionScore(BaseModel):
-    dimension_name: str
-    evidence: str
-    reasoning: str
-    score: int = Field(ge=1, le=5)
-    confidence: ConfidenceLevel
-    data_gaps: list[str]
+class BuildComplexity(str, Enum):
+    WEEKEND = "weekend"
+    MONTH_LONG = "month-long"
+    NEEDS_A_TEAM = "needs-a-team"
 
 
-class CompetitorCategorySummary(BaseModel):
-    category: str
-    names: list[str]
-    threat_level: Literal["high", "medium", "low"]
-    summary: str
+class BuildTool(BaseModel):
+    tool: str
+    use_case: str
+    shortcut_level: Literal["replaces", "accelerates", "complements"]
 
 
-class CompetitiveLandscapeSummary(BaseModel):
-    positioning_summary: str
-    competitive_density: Literal["crowded", "moderate", "sparse"]
-    key_differentiator_needed: str
-    competitor_categories: list[CompetitorCategorySummary]
+class ServiceRequired(BaseModel):
+    service: str
+    why_needed: str
+    cost_note: str
 
 
-class PainPointPriority(BaseModel):
-    pain_point: str
-    severity: Literal["high", "medium", "low"]
-    gap_assessment: str
-    opportunity_size: str
-
-
-class SegmentAssessment(BaseModel):
-    segment_name: str
-    size: Literal["large", "medium", "small"]
-    willingness_to_pay: Literal["high", "medium", "low"]
-    accessibility: Literal["easy", "moderate", "hard"]
-    product_fit: Literal["strong", "moderate", "weak"]
-    priority: Literal["high", "medium", "low"]
-    rationale: str
-    kill_reason: str | None
-
-
-class Risk(BaseModel):
-    risk: str
-    likelihood: Literal["high", "medium", "low"]
-    impact: Literal["high", "medium", "low"]
-    mitigation: str
-
-
-class SynthesisOutput(BaseModel):
-    executive_summary: str
-    opportunity_scores: list[DimensionScore] = Field(min_length=1)
-    competitive_landscape: CompetitiveLandscapeSummary
-    pain_point_priorities: list[PainPointPriority]
-    segment_analysis: list[SegmentAssessment]
-    key_risks: list[Risk]
-    insufficient_data_flags: list[str]
-    recommendation: Recommendation
-    recommendation_narrative: str
+class BuildComplexityOutput(BaseModel):
+    minimal_cycle: str
+    tools: list[BuildTool]
+    services_needed: list[ServiceRequired]
+    complexity: BuildComplexity
+    biggest_unknowns: list[str]
