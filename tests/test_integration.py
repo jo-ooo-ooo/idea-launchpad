@@ -237,8 +237,9 @@ async def test_full_flow_with_build_complexity():
     ))
 
     search = MagicMock()
-    search.search = AsyncMock(return_value=[
-        SearchResult(url="https://example.com", title="Tool", content="content", score=0.8)
+    search.search = AsyncMock(side_effect=[
+        [SearchResult(url=f"https://example.com/{i}", title=f"Tool {i}", content="content", score=0.8)]
+        for i in range(4)
     ])
     search.fetch_page = AsyncMock(return_value=None)
 
@@ -274,7 +275,6 @@ async def test_full_flow_with_build_complexity():
 
 def test_format_report_gap_only():
     from src.main import format_report
-    from src.models import CompetitorResearchOutput, CompetitorEntry, CompetitorCategory
 
     competitor_output = CompetitorResearchOutput(competitors=[
         CompetitorEntry(
