@@ -9,9 +9,11 @@ from src.prompts.market import SYSTEM_PROMPT as MARKET_SYSTEM
 from src.prompts.competitor import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.prompts.research_plan import SYSTEM_PROMPT as PLAN_SYSTEM, USER_PROMPT_TEMPLATE as PLAN_USER
 from src.agents.synthesis import SynthesisAgent
+from src.agents.build_complexity import BuildComplexityAgent
 from src.models import (
     CompetitorEntry, CompetitorCategory, CompetitorResearchOutput,
     UserPainPoint, GapEvidenceOutput, GapSynthesisOutput, SolutionCompleteness,
+    BuildComplexityOutput, BuildComplexity,
 )
 from src.prompts.synthesis import SYSTEM_PROMPT as SYNTH_SYSTEM
 
@@ -218,3 +220,73 @@ def test_synthesis_system_prompt_no_recommendation():
     assert "go/no-go" not in SYNTH_SYSTEM.lower()
     assert "recommendation" not in SYNTH_SYSTEM.lower()
     assert "gap" in SYNTH_SYSTEM.lower()
+
+
+BUILD_COMPLEXITY_RESPONSE = json.dumps({
+    "minimal_cycle": "User enters idea → gets gap summary in CLI",
+    "tools": [
+        {"tool": "Lovable", "use_case": "Frontend UI if web needed", "shortcut_level": "replaces"},
+        {"tool": "n8n", "use_case": "Search orchestration automation", "shortcut_level": "accelerates"},
+    ],
+    "services_needed": [
+        {"service": "Anthropic API", "why_needed": "LLM calls", "cost_note": "paid"},
+        {"service": "Tavily API", "why_needed": "web search", "cost_note": "paid"},
+    ],
+    "complexity": "month-long",
+    "biggest_unknowns": ["How to rank gap evidence quality", "Whether CLI is enough or web UI needed"],
+})
+
+
+def make_gap_synthesis():
+    return GapSynthesisOutput(
+        gap_summary="Existing tools don't give vibe coders a quick pre-flight check.",
+        solution_completeness=SolutionCompleteness.PARTIALLY_COVERED,
+        top_complaints=["too complex", "no gap analysis"],
+        gap_confidence="high",
+        source_count=5,
+    )
+
+
+async def test_build_complexity_agent_returns_output():
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text=BUILD_COMPLEXITY_RESPONSE,
+        model="claude-test",
+        input_tokens=150,
+        output_tokens=80,
+    ))
+    search = MagicMock()
+    search.search = AsyncMock(return_value=[make_search_result()])
+    search.fetch_page = AsyncMock(return_value=None)
+
+    agent = BuildComplexityAgent(llm_client=llm, search_client=search)
+    result, input_tokens, output_tokens = await agent.assess(
+        clarified_idea="A pre-flight check for side project ideas",
+        gap_synthesis=make_gap_synthesis(),
+    )
+
+    assert isinstance(result, BuildComplexityOutput)
+    assert result.complexity == BuildComplexity.MONTH_LONG
+    assert len(result.tools) == 2
+    assert len(result.services_needed) == 2
+    assert input_tokens == 150
+
+
+async def test_build_complexity_agent_returns_none_on_parse_error():
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=LLMResponse(
+        text="not valid json",
+        model="claude-test",
+        input_tokens=100,
+        output_tokens=10,
+    ))
+    search = MagicMock()
+    search.search = AsyncMock(return_value=[])
+    search.fetch_page = AsyncMock(return_value=None)
+
+    agent = BuildComplexityAgent(llm_client=llm, search_client=search)
+    result, _, _ = await agent.assess(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+    )
+    assert result is None
