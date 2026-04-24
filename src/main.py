@@ -12,7 +12,7 @@ from src.checkpoint import CheckpointManager
 from src.logger import RunLogger
 from src.orchestrator import Orchestrator
 from src.models import (
-    GapSynthesisOutput, CompetitorResearchOutput,
+    GapSynthesisOutput, CompetitorResearchOutput, CompetitorEntry,
     GapEvidenceOutput, BuildComplexityOutput,
 )
 
@@ -282,8 +282,6 @@ async def run() -> None:
 
 
 async def resume_run(session_id: str) -> None:
-    from src.models import CompetitorResearchOutput, CompetitorEntry, GapEvidenceOutput
-
     config = Config()
     llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
     search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
@@ -297,7 +295,13 @@ async def resume_run(session_id: str) -> None:
     )
 
     state = checkpoint_mgr.load_session(session_id)
-    clarified_idea = state.data["clarification"]["clarified_idea"]
+    if state is None:
+        print(f"ERROR: Session {session_id} not found.")
+        return
+    clarified_idea = state.data.get("clarification", {}).get("clarified_idea")
+    if not clarified_idea:
+        print(f"ERROR: Session {session_id} is missing clarification data.")
+        return
 
     print_header("Ship or Skip — Resuming")
     print(f"\nIdea: {clarified_idea}")
