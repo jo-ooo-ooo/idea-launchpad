@@ -56,70 +56,59 @@ def mock_llm_client():
 
 
 async def test_competitor_agent_researches_single(mock_search_client, mock_llm_client):
-    agent = CompetitorAgent(
-        llm_client=mock_llm_client,
-        search_client=mock_search_client,
+    agent = CompetitorAgent(llm_client=mock_llm_client, search_client=mock_search_client)
+    entry, input_tokens, output_tokens, search_count = await agent.research_competitor(
+        name="Webtoon", category="direct", idea_context="Screenshot reading tool for K-comics",
     )
-    result = await agent.research_competitor(
-        name="Webtoon",
-        category="direct",
-        idea_context="Screenshot reading tool for K-comics",
-    )
-    assert result.name == "Webtoon"
-    assert result.category == "direct"
-    assert len(result.source_urls) > 0
+    assert entry.name == "Webtoon"
+    assert entry.category == "direct"
+    assert len(entry.source_urls) > 0
+    assert input_tokens == 500
+    assert output_tokens == 300
+    assert search_count == 4
 
 
 async def test_competitor_agent_research_all(mock_search_client, mock_llm_client):
-    agent = CompetitorAgent(
-        llm_client=mock_llm_client,
-        search_client=mock_search_client,
-    )
-    competitors = [
-        {"name": "Webtoon", "category": "direct"},
-    ]
-    output = await agent.research_all(
-        competitors=competitors,
+    agent = CompetitorAgent(llm_client=mock_llm_client, search_client=mock_search_client)
+    output, total_input, total_output, total_searches = await agent.research_all(
+        competitors=[{"name": "Webtoon", "category": "direct"}],
         idea_context="Screenshot reading tool for K-comics",
     )
     assert isinstance(output, CompetitorResearchOutput)
     assert len(output.competitors) == 1
+    assert total_input == 500
+    assert total_output == 300
+    assert total_searches == 4
 
 
 async def test_competitor_agent_handles_invalid_llm_response(mock_search_client):
     bad_llm = MagicMock()
     bad_llm.call = AsyncMock(return_value=LLMResponse(
-        text="not valid json at all",
-        input_tokens=100,
-        output_tokens=50,
+        text="not valid json at all", input_tokens=100, output_tokens=50,
         model="claude-sonnet-4-20250514",
     ))
     agent = CompetitorAgent(llm_client=bad_llm, search_client=mock_search_client)
-    result = await agent.research_competitor(
-        name="Webtoon",
-        category="direct",
-        idea_context="Test",
+    entry, input_tokens, output_tokens, search_count = await agent.research_competitor(
+        name="Webtoon", category="direct", idea_context="Test",
     )
-    # Should return None for unparseable responses
-    assert result is None
+    assert entry is None
+    assert input_tokens == 100
+    assert output_tokens == 50
+    assert search_count == 4
 
 
 async def test_competitor_agent_logs_error_on_invalid_response(mock_search_client, tmp_path):
     bad_llm = MagicMock()
     bad_llm.call = AsyncMock(return_value=LLMResponse(
-        text="not valid json at all",
-        input_tokens=100,
-        output_tokens=50,
+        text="not valid json at all", input_tokens=100, output_tokens=50,
         model="claude-sonnet-4-20250514",
     ))
     logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="test")
     agent = CompetitorAgent(llm_client=bad_llm, search_client=mock_search_client, logger=logger)
-    result = await agent.research_competitor(
-        name="Webtoon",
-        category="direct",
-        idea_context="Test",
+    entry, _, _, _ = await agent.research_competitor(
+        name="Webtoon", category="direct", idea_context="Test",
     )
-    assert result is None
+    assert entry is None
     log_path = tmp_path / "logs" / "test.jsonl"
     entries = [json.loads(line) for line in log_path.read_text().strip().split("\n")]
     assert entries[0]["type"] == "error"

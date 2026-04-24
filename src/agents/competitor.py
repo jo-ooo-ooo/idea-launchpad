@@ -29,8 +29,7 @@ class CompetitorAgent:
         name: str,
         category: str,
         idea_context: str,
-    ) -> CompetitorEntry | None:
-        # Search for competitor info
+    ) -> tuple[CompetitorEntry | None, int, int, int]:
         queries = [
             f"{name} product review features pricing",
             f"{name} app store reviews user complaints",
@@ -41,8 +40,8 @@ class CompetitorAgent:
         for query in queries:
             results = await self.search.search(query, max_results=5)
             all_results.extend(results)
+        search_count = len(queries)
 
-        # Fetch top pages for more detail
         top_urls = [r.url for r in sorted(all_results, key=lambda r: r.score, reverse=True)[:3]]
         page_contents = []
         for url in top_urls:
@@ -69,7 +68,7 @@ class CompetitorAgent:
 
         try:
             data = parse_json(response.text)
-            return CompetitorEntry(**data)
+            return CompetitorEntry(**data), response.input_tokens, response.output_tokens, search_count
         except Exception as e:
             error_msg = f"Failed to parse LLM response for {name}: {e}"
             if self.logger:
@@ -80,13 +79,13 @@ class CompetitorAgent:
                 )
             else:
                 print(f"[competitor] {error_msg}", file=sys.stderr)
-            return None
+            return None, response.input_tokens, response.output_tokens, search_count
 
     async def research_all(
         self,
         competitors: list[dict],
         idea_context: str,
-    ) -> CompetitorResearchOutput:
+    ) -> tuple[CompetitorResearchOutput, int, int, int]:
         tasks = [
             self.research_competitor(
                 name=comp["name"],
@@ -96,5 +95,8 @@ class CompetitorAgent:
             for comp in competitors
         ]
         results = await asyncio.gather(*tasks)
-        entries = [entry for entry in results if entry is not None]
-        return CompetitorResearchOutput(competitors=entries)
+        entries = [r[0] for r in results if r[0] is not None]
+        total_input = sum(r[1] for r in results)
+        total_output = sum(r[2] for r in results)
+        total_searches = sum(r[3] for r in results)
+        return CompetitorResearchOutput(competitors=entries), total_input, total_output, total_searches
