@@ -113,7 +113,7 @@ class Orchestrator:
                 search_keywords=research_plan["search_keywords"],
             ),
         )
-        wall = time.time() - start
+        wall = time.time() - start  # gather wall time — both agents ran concurrently, so this reflects the longer one
         self.logger.log_agent_run(
             agent_name="competitor",
             model=self.llm.model,
