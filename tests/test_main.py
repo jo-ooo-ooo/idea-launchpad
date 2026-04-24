@@ -1,175 +1,138 @@
 # tests/test_main.py
 import pytest
-from src.main import format_synthesis_markdown
+from src.main import format_report
 from src.models import (
-    SynthesisOutput, DimensionScore, Recommendation,
-    ConfidenceLevel, CompetitiveLandscapeSummary,
-    CompetitorCategorySummary, PainPointPriority,
-    SegmentAssessment, Risk,
+    CompetitorEntry, CompetitorCategory, CompetitorResearchOutput,
+    GapSynthesisOutput, SolutionCompleteness,
+    BuildComplexityOutput, BuildComplexity, BuildTool, ServiceRequired,
 )
 
 
-def make_synthesis():
-    return SynthesisOutput(
-        executive_summary="Strong opportunity in conversational German practice. Key risk is incumbent response from Duolingo.",
-        opportunity_scores=[
-            DimensionScore(
-                dimension_name="Market size",
-                evidence="TAM $15B",
-                reasoning="Large market",
-                score=4,
-                confidence=ConfidenceLevel.HIGH,
-                data_gaps=["No primary research"],
-            )
-        ],
-        competitive_landscape=CompetitiveLandscapeSummary(
-            positioning_summary="White space in speech practice",
-            competitive_density="moderate",
-            key_differentiator_needed="Real-time conversational AI",
-            competitor_categories=[
-                CompetitorCategorySummary(
-                    category="Direct apps",
-                    names=["Duolingo", "Babbel"],
-                    threat_level="high",
-                    summary="Dominant players with large user bases",
-                )
-            ],
-        ),
-        pain_point_priorities=[
-            PainPointPriority(
-                pain_point="No affordable speaking practice",
-                severity="high",
-                gap_assessment="Existing solutions expensive or low quality",
-                opportunity_size="Core differentiator",
-            )
-        ],
-        segment_analysis=[
-            SegmentAssessment(
-                segment_name="Corporate Professionals",
-                size="medium",
-                willingness_to_pay="high",
-                accessibility="easy",
-                product_fit="strong",
-                priority="high",
-                rationale="High WTP, reachable, product fits commuter use case",
-                kill_reason=None,
-            ),
-            SegmentAssessment(
-                segment_name="Under-18 Students",
-                size="large",
-                willingness_to_pay="low",
-                accessibility="hard",
-                product_fit="moderate",
-                priority="low",
-                rationale="Large segment but hard to reach",
-                kill_reason="Requires institutional sales; no purchasing power",
-            ),
-        ],
-        key_risks=[
-            Risk(
-                risk="Duolingo launches speech feature",
-                likelihood="medium",
-                impact="high",
-                mitigation="Niche focus on German depth",
-            )
-        ],
-        insufficient_data_flags=["Pricing sensitivity"],
-        recommendation=Recommendation.GO,
-        recommendation_narrative="Strong fundamentals.",
+def make_competitor_output():
+    return CompetitorResearchOutput(competitors=[
+        CompetitorEntry(
+            name="ProductHunt",
+            category=CompetitorCategory.DIRECT,
+            description="Product discovery platform",
+            monetization_model="Freemium",
+            key_features=["launches", "upvotes"],
+            main_user_flow="Submit product, get upvotes",
+            app_store_rating=None,
+            user_pain_points_satisfied=["exposure"],
+            user_pain_points_unsatisfied=["no gap analysis", "no validation"],
+            estimated_users="5M MAU",
+            pricing_tiers=[],
+            solution_completeness_note="Covers discovery only — no structured gap analysis.",
+            source_urls=["https://producthunt.com"],
+        )
+    ])
+
+
+def make_gap_synthesis():
+    return GapSynthesisOutput(
+        gap_summary="Existing tools cover discovery but not structured gap analysis for solo builders.",
+        solution_completeness=SolutionCompleteness.PARTIALLY_COVERED,
+        top_complaints=["no gap analysis", "no build assessment", "manual research required"],
+        gap_confidence="high",
+        source_count=6,
     )
 
 
-def test_format_synthesis_markdown_executive_summary():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Executive Summary" in md
-    assert "Strong opportunity" in md
-
-
-def test_format_synthesis_markdown_opportunity_scores():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Opportunity Scores" in md
-    assert "Market size" in md
-    assert "Score: 4/5" in md
-
-
-def test_format_synthesis_markdown_competitive_landscape():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Competitive Landscape" in md
-    assert "moderate" in md
-    assert "Direct apps" in md
-    assert "Duolingo" in md
-
-
-def test_format_synthesis_markdown_pain_point_priorities():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Pain Point Priorities" in md
-    assert "No affordable speaking practice" in md
-
-
-def test_format_synthesis_markdown_target_segments():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Target Segments" in md
-    assert "Corporate Professionals" in md
-    assert "Under-18 Students" in md
-    assert "Requires institutional sales" in md
-
-
-def test_format_synthesis_markdown_key_risks():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Key Risks" in md
-    assert "Duolingo launches speech feature" in md
-
-
-def test_format_synthesis_markdown_insufficient_data():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Insufficient Data Flags" in md
-    assert "Pricing sensitivity" in md
-
-
-def test_format_synthesis_markdown_recommendation():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "**Recommendation: GO**" in md
-
-
-def test_format_synthesis_markdown_no_sources():
-    md = format_synthesis_markdown("My idea", make_synthesis())
-    assert "## Sources" not in md
-
-
-def test_format_synthesis_markdown_with_competitor_sources():
-    sources = {
-        "competitors": [
-            {"name": "Duolingo", "urls": ["https://duolingo.com"]},
+def make_build_complexity():
+    return BuildComplexityOutput(
+        minimal_cycle="User enters idea → CLI returns gap summary",
+        tools=[
+            BuildTool(tool="Lovable", use_case="Web frontend if needed", shortcut_level="replaces"),
+            BuildTool(tool="n8n", use_case="Search automation", shortcut_level="accelerates"),
         ],
-        "market": [],
-    }
-    md = format_synthesis_markdown("My idea", make_synthesis(), sources)
-    assert "## Sources" in md
-    assert "### Competitor Research" in md
-    assert "**Duolingo**" in md
+        services_needed=[
+            ServiceRequired(service="Anthropic API", why_needed="LLM calls", cost_note="paid"),
+            ServiceRequired(service="Tavily API", why_needed="web search", cost_note="paid"),
+        ],
+        complexity=BuildComplexity.MONTH_LONG,
+        biggest_unknowns=["How to rank gap evidence quality", "Whether CLI is sufficient"],
+    )
 
 
-def test_format_synthesis_markdown_with_market_sources():
-    sources = {
-        "competitors": [],
-        "market": ["https://statista.com/abc"],
-    }
-    md = format_synthesis_markdown("My idea", make_synthesis(), sources)
-    assert "## Sources" in md
-    assert "### Market Research" in md
+def test_format_report_gap_only_contains_required_sections():
+    report = format_report(
+        clarified_idea="A pre-flight check for side project ideas",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+    )
+    assert "# Ship or Skip" in report
+    assert "## Gap Summary" in report
+    assert "## Competitors" in report
+    assert "## Top Complaints" in report
+    assert "## Build Reality Check" not in report
 
 
-def test_format_synthesis_markdown_with_both_sources():
-    sources = {
-        "competitors": [{"name": "Babbel", "urls": ["https://babbel.com"]}],
-        "market": ["https://spherical.com"],
-    }
-    md = format_synthesis_markdown("My idea", make_synthesis(), sources)
-    assert "### Competitor Research" in md
-    assert "### Market Research" in md
+def test_format_report_gap_only_shows_solution_completeness():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+    )
+    assert "partially-covered" in report
 
 
-def test_format_synthesis_markdown_empty_sources_dict():
-    sources = {"competitors": [], "market": []}
-    md = format_synthesis_markdown("My idea", make_synthesis(), sources)
-    assert "## Sources" not in md
+def test_format_report_gap_only_lists_competitors():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+    )
+    assert "ProductHunt" in report
+    assert "Covers discovery only" in report
+
+
+def test_format_report_gap_only_shows_top_complaints():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+    )
+    assert "no gap analysis" in report
+    assert "no build assessment" in report
+
+
+def test_format_report_full_contains_build_section():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+        build_complexity=make_build_complexity(),
+    )
+    assert "## Build Reality Check" in report
+    assert "Lovable" in report
+    assert "month-long" in report
+
+
+def test_format_report_full_shows_services_needed():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+        build_complexity=make_build_complexity(),
+    )
+    assert "Anthropic API" in report
+    assert "Tavily API" in report
+
+
+def test_format_report_full_shows_biggest_unknowns():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+        build_complexity=make_build_complexity(),
+    )
+    assert "How to rank gap evidence quality" in report
+
+
+def test_format_report_shows_gap_confidence():
+    report = format_report(
+        clarified_idea="test",
+        gap_synthesis=make_gap_synthesis(),
+        competitor_output=make_competitor_output(),
+    )
+    assert "high" in report

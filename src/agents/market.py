@@ -1,9 +1,8 @@
-import json
 import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
-from src.models import MarketResearchOutput
+from src.models import GapEvidenceOutput
 from src.search import SearchClient
 from src.prompts.market import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.utils import parse_json
@@ -27,20 +26,14 @@ class MarketAgent:
         self,
         clarified_idea: str,
         search_keywords: dict,
-        research_scope: dict,
-        segment_focus: str | None = None,
-        focus_questions: list[str] | None = None,
-        intake_context: str = "",
-    ) -> MarketResearchOutput | None:
-        # Run all keyword searches
+    ) -> GapEvidenceOutput | None:
         all_results = []
         for category, keywords in search_keywords.items():
             for keyword in keywords:
                 results = await self.search.search(keyword, max_results=5)
                 all_results.extend(results)
 
-        # Deduplicate and fetch top pages
-        seen_urls = set()
+        seen_urls: set[str] = set()
         unique_results = []
         for r in sorted(all_results, key=lambda r: r.score, reverse=True):
             if r.url not in seen_urls:
@@ -60,21 +53,9 @@ class MarketAgent:
             + page_contents
         )
 
-        # focus_questions is only meaningful when segment_focus is also provided;
-        # passing focus_questions alone (without segment_focus) has no effect by design.
-        if segment_focus:
-            idea_for_prompt = f"{clarified_idea}\n\nFocus specifically on this segment: {segment_focus}"
-            if focus_questions:
-                idea_for_prompt += "\n\nKey questions to answer:\n" + "\n".join(f"- {q}" for q in focus_questions)
-        else:
-            idea_for_prompt = clarified_idea
-
-        intake_block = f"User-provided context:\n{intake_context}\n" if intake_context else ""
         user_prompt = USER_PROMPT_TEMPLATE.format(
-            clarified_idea=idea_for_prompt,
-            research_scope=json.dumps(research_scope, indent=2),
+            clarified_idea=clarified_idea,
             search_results=search_text,
-            intake_context=intake_block,
         )
 
         response = await self.llm.call(
@@ -84,7 +65,7 @@ class MarketAgent:
 
         try:
             data = parse_json(response.text)
-            return MarketResearchOutput(**data)
+            return GapEvidenceOutput(**data)
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:

@@ -10,7 +10,7 @@ Rules:
 - If user pain points aren't clear from the data, leave the list empty rather than guessing
 - For estimated_users, use order-of-magnitude figures: "500K+ downloads", "2M MAU", or "Not found in sources"
 - For pricing_tiers, extract actual pricing from the search results. If not found, use an empty list.
-- Assess use_case_fit relative to the clarified product idea, not as a generic product description. Be specific about what the competitor does well and poorly for this exact use case.
+- Assess solution completeness relative to the clarified product idea. How completely does this product solve the target problem end-to-end? What do real users say is still missing?
 - For indirect/adjacent/free_alternative competitors: assess the overlap — what user need do they partially satisfy? What would a user lose by choosing them instead?"""
 
 USER_PROMPT_TEMPLATE = """Research this competitor: {competitor_name}
@@ -31,12 +31,12 @@ Extract competitor information in this exact JSON format:
     "main_user_flow": "Summary of core user journey (or 'Not found in sources')",
     "app_store_rating": {{"score": 4.5, "review_count": 10000}} or null,
     "user_pain_points_satisfied": ["what users like"],
-    "user_pain_points_unsatisfied": ["what users complain about"],
+    "user_pain_points_unsatisfied": ["what users consistently complain about"],
     "estimated_users": "Order-of-magnitude user base (e.g., '500K+ downloads', '2M MAU') or 'Not found in sources'",
     "pricing_tiers": [
         {{"tier": "Free", "price": "$0", "key_features": "Basic features"}},
         {{"tier": "Premium", "price": "$12.99/mo", "key_features": "Full access"}}
     ],
-    "use_case_fit": "1-2 sentence assessment of how well this competitor addresses the specific use case in the product idea",
+    "solution_completeness_note": "1-2 sentence assessment of how completely this competitor solves the target problem and what users say is still missing",
     "source_urls": ["urls from the search results you used"]
 }}"""
