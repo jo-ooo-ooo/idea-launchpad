@@ -162,6 +162,7 @@ async def run() -> None:
         choice = get_user_choice("\nWhich interpretation?", options)
         if choice == "Let me rewrite it":
             clarified_idea = input("\nRewrite your idea:\n> ").strip()
+            print(f"\nGot it — proceeding with: {clarified_idea}")
         elif choice == "Use my original idea as-is":
             clarified_idea = idea
         else:
