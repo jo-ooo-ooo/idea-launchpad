@@ -304,3 +304,9 @@ def test_build_complexity_prompt_defines_weekend_as_full_cycle():
 def test_build_complexity_prompt_defines_needs_a_team():
     assert "needs-a-team" in BUILD_SYSTEM
     assert "specialized" in BUILD_SYSTEM.lower() or "multiple people" in BUILD_SYSTEM.lower()
+
+
+def test_synthesis_prompt_requires_reconciling_strong_coverage():
+    assert "well-covered" in SYNTH_SYSTEM or "strong" in SYNTH_SYSTEM.lower()
+    # Must instruct the agent to acknowledge where coverage IS strong, not just list complaints
+    assert "acknowledge" in SYNTH_SYSTEM.lower() or "reconcil" in SYNTH_SYSTEM.lower()
