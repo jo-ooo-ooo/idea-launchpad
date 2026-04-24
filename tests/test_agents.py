@@ -96,7 +96,7 @@ async def test_market_agent_returns_gap_evidence_output():
     search.fetch_page = AsyncMock(return_value="page content")
 
     agent = MarketAgent(llm_client=llm, search_client=search)
-    result = await agent.research(
+    result, input_tokens, output_tokens, search_count = await agent.research(
         clarified_idea="A tool to validate side project ideas",
         search_keywords={
             "user_complaints": ["validate idea site:reddit.com"],
@@ -107,6 +107,9 @@ async def test_market_agent_returns_gap_evidence_output():
     assert isinstance(result, GapEvidenceOutput)
     assert len(result.user_pain_points) == 1
     assert result.user_pain_points[0].pain_point == "No offline mode"
+    assert input_tokens == 100
+    assert output_tokens == 50
+    assert search_count == 2
 
 
 async def test_market_agent_returns_none_on_parse_error():
@@ -122,11 +125,12 @@ async def test_market_agent_returns_none_on_parse_error():
     search.fetch_page = AsyncMock(return_value=None)
 
     agent = MarketAgent(llm_client=llm, search_client=search)
-    result = await agent.research(
+    result, input_tokens, output_tokens, search_count = await agent.research(
         clarified_idea="test",
         search_keywords={"user_complaints": ["test"], "gap_evidence": []},
     )
     assert result is None
+    assert input_tokens == 100
 
 
 def test_market_system_prompt_is_gap_focused():

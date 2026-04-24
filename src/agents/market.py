@@ -26,12 +26,14 @@ class MarketAgent:
         self,
         clarified_idea: str,
         search_keywords: dict,
-    ) -> GapEvidenceOutput | None:
+    ) -> tuple[GapEvidenceOutput | None, int, int, int]:
         all_results = []
+        search_count = 0
         for category, keywords in search_keywords.items():
             for keyword in keywords:
                 results = await self.search.search(keyword, max_results=5)
                 all_results.extend(results)
+                search_count += 1
 
         seen_urls: set[str] = set()
         unique_results = []
@@ -65,7 +67,7 @@ class MarketAgent:
 
         try:
             data = parse_json(response.text)
-            return GapEvidenceOutput(**data)
+            return GapEvidenceOutput(**data), response.input_tokens, response.output_tokens, search_count
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:
@@ -76,4 +78,4 @@ class MarketAgent:
                 )
             else:
                 print(f"[market] {error_msg}", file=sys.stderr)
-            return None
+            return None, response.input_tokens, response.output_tokens, search_count

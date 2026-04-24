@@ -48,7 +48,7 @@ def mock_llm_client():
 
 async def test_market_agent_research(mock_search_client, mock_llm_client):
     agent = MarketAgent(llm_client=mock_llm_client, search_client=mock_search_client)
-    output = await agent.research(
+    output, input_tokens, output_tokens, search_count = await agent.research(
         clarified_idea="Screenshot-based Korean comic translation tool for English readers",
         search_keywords={
             "user_complaints": ["manhwa translation site:reddit.com"],
@@ -57,6 +57,9 @@ async def test_market_agent_research(mock_search_client, mock_llm_client):
     )
     assert isinstance(output, GapEvidenceOutput)
     assert len(output.user_pain_points) > 0
+    assert input_tokens == 800
+    assert output_tokens == 600
+    assert search_count == 2  # 1 user_complaints keyword + 1 gap_evidence keyword
 
 
 async def test_market_agent_handles_invalid_llm_response(mock_search_client):
@@ -68,11 +71,14 @@ async def test_market_agent_handles_invalid_llm_response(mock_search_client):
         model="claude-sonnet-4-20250514",
     ))
     agent = MarketAgent(llm_client=bad_llm, search_client=mock_search_client)
-    output = await agent.research(
+    output, input_tokens, output_tokens, search_count = await agent.research(
         clarified_idea="Test idea",
         search_keywords={"user_complaints": ["test"], "gap_evidence": []},
     )
     assert output is None
+    assert input_tokens == 100
+    assert output_tokens == 50
+    assert search_count == 1  # 1 keyword in user_complaints, 0 in gap_evidence
 
 
 async def test_market_agent_logs_error_on_invalid_response(tmp_path):
@@ -88,7 +94,7 @@ async def test_market_agent_logs_error_on_invalid_response(tmp_path):
     mock_search.fetch_page = AsyncMock(return_value="")
     logger = RunLogger(log_dir=str(tmp_path / "logs"), session_id="test")
     agent = MarketAgent(llm_client=bad_llm, search_client=mock_search, logger=logger)
-    result = await agent.research(
+    result, _, _, _ = await agent.research(
         clarified_idea="Test idea",
         search_keywords={"user_complaints": ["test keyword"]},
     )
