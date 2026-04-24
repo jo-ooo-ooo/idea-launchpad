@@ -325,3 +325,132 @@ def test_format_report_gap_only():
     assert "ProductHunt" in report
     assert "no automation" in report
     assert "Build Reality Check" not in report
+
+
+from unittest.mock import patch
+from src.main import resume_run
+from src.checkpoint import CheckpointManager
+
+
+async def test_resume_skips_research_when_already_saved(tmp_path):
+    """resume_run() with saved research data goes straight to synthesis."""
+    checkpoint_mgr = CheckpointManager(session_dir=str(tmp_path / "sessions"))
+    session_id = checkpoint_mgr.create_session("test idea")
+    checkpoint_mgr.save_checkpoint(session_id, "clarification", {
+        "original_idea": "test idea",
+        "clarified_idea": "test idea clarified",
+        "clarification_result": {"is_clear": True},
+    })
+    checkpoint_mgr.save_checkpoint(session_id, "competitor_research", {
+        "output": [{
+            "name": "TestCo", "category": "direct", "description": "test",
+            "monetization_model": "free", "key_features": [], "main_user_flow": "test",
+            "app_store_rating": None, "user_pain_points_satisfied": [],
+            "user_pain_points_unsatisfied": [], "estimated_users": "1M",
+            "pricing_tiers": [], "solution_completeness_note": "partial",
+            "source_urls": [],
+        }]
+    })
+    checkpoint_mgr.save_checkpoint(session_id, "gap_evidence", {
+        "output": {
+            "user_pain_points": [{
+                "pain_point": "no solution", "severity": "high", "frequency": "common",
+                "existing_solutions": "none", "source_description": "Reddit",
+                "source_url": "https://reddit.com/test", "source_count": 3,
+            }],
+            "source_urls": ["https://reddit.com/test"],
+        }
+    })
+
+    gap_synthesis_result = GapSynthesisOutput(
+        gap_summary="No pre-build validation exists.",
+        solution_completeness=SolutionCompleteness.POORLY_COVERED,
+        top_complaints=["no automation"],
+        gap_confidence="high",
+        source_count=3,
+    )
+
+    mock_orch = MagicMock()
+    mock_orch.run_gap_synthesis = AsyncMock(return_value=gap_synthesis_result)
+    mock_orch.generate_research_plan = AsyncMock()
+
+    mock_config = MagicMock()
+    mock_config.session_dir = str(tmp_path / "sessions")
+    mock_config.log_dir = str(tmp_path / "logs")
+    mock_config.anthropic_api_key = "test"
+    mock_config.tavily_api_key = "test"
+    mock_config.default_model = "claude-test"
+    mock_config.max_search_results = 10
+
+    mock_logger = MagicMock()
+    mock_logger.get_session_totals = MagicMock(return_value={
+        "total_input_tokens": 0, "total_output_tokens": 0, "total_search_count": 0,
+    })
+
+    with patch("src.main.Config", return_value=mock_config), \
+         patch("src.main.LLMClient"), \
+         patch("src.main.SearchClient"), \
+         patch("src.main.CheckpointManager", return_value=checkpoint_mgr), \
+         patch("src.main.RunLogger", return_value=mock_logger), \
+         patch("src.main.Orchestrator", return_value=mock_orch), \
+         patch("builtins.input", return_value="3"):  # "3" = "Save summary and exit"
+        await resume_run(session_id)
+
+    # run_gap_synthesis was called — research was NOT re-run
+    mock_orch.run_gap_synthesis.assert_called_once()
+    mock_orch.generate_research_plan.assert_not_called()
+
+
+async def test_resume_reruns_research_when_not_saved(tmp_path):
+    """resume_run() without saved research re-runs research plan and research."""
+    checkpoint_mgr = CheckpointManager(session_dir=str(tmp_path / "sessions"))
+    session_id = checkpoint_mgr.create_session("test idea")
+    checkpoint_mgr.save_checkpoint(session_id, "clarification", {
+        "original_idea": "test idea",
+        "clarified_idea": "test idea clarified",
+        "clarification_result": {"is_clear": True},
+    })
+
+    gap_synthesis_result = GapSynthesisOutput(
+        gap_summary="No pre-build validation exists.",
+        solution_completeness=SolutionCompleteness.POORLY_COVERED,
+        top_complaints=["no automation"],
+        gap_confidence="high",
+        source_count=3,
+    )
+    competitor_output = _make_competitor_output()
+    gap_evidence = _make_gap_evidence()
+
+    mock_orch = MagicMock()
+    mock_orch.generate_research_plan = AsyncMock(return_value={
+        "competitors": [{"name": "TestCo", "category": "direct", "why_included": "test"}],
+        "search_keywords": {"user_complaints": ["test"], "gap_evidence": ["test"]},
+    })
+    mock_orch.run_research = AsyncMock(return_value=(competitor_output, gap_evidence))
+    mock_orch.run_gap_synthesis = AsyncMock(return_value=gap_synthesis_result)
+
+    mock_config = MagicMock()
+    mock_config.session_dir = str(tmp_path / "sessions")
+    mock_config.log_dir = str(tmp_path / "logs")
+    mock_config.anthropic_api_key = "test"
+    mock_config.tavily_api_key = "test"
+    mock_config.default_model = "claude-test"
+    mock_config.max_search_results = 10
+
+    mock_logger = MagicMock()
+    mock_logger.get_session_totals = MagicMock(return_value={
+        "total_input_tokens": 0, "total_output_tokens": 0, "total_search_count": 0,
+    })
+
+    with patch("src.main.Config", return_value=mock_config), \
+         patch("src.main.LLMClient"), \
+         patch("src.main.SearchClient"), \
+         patch("src.main.CheckpointManager", return_value=checkpoint_mgr), \
+         patch("src.main.RunLogger", return_value=mock_logger), \
+         patch("src.main.Orchestrator", return_value=mock_orch), \
+         patch("builtins.input", return_value="3"):  # "3" = "Save summary and exit"
+        await resume_run(session_id)
+
+    mock_orch.generate_research_plan.assert_called_once()
+    mock_orch.run_research.assert_called_once()
+    mock_orch.run_gap_synthesis.assert_called_once()

@@ -118,95 +118,24 @@ def format_report(
     return "\n".join(lines)
 
 
-async def run() -> None:
-    config = Config()
-
-    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
-    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
-    checkpoint = CheckpointManager(session_dir=config.session_dir)
-    logger = RunLogger(log_dir=config.log_dir, session_id="pending")
-
-    orch = Orchestrator(
-        llm_client=llm,
-        search_client=search,
-        checkpoint_mgr=checkpoint,
-        logger=logger,
-    )
-
-    print_header("Ship or Skip")
-
-    # Step 1: Idea Input & Clarification
-    print_step(1, "Idea Input & Clarification")
-    idea = input("Enter your product idea:\n> ").strip()
-    if not idea:
-        print("No idea entered. Exiting.")
-        return
-
-    session_id = checkpoint.create_session(idea)
-    logger.session_id = session_id
-    print(f"\nSession: {session_id}")
-
-    print("\nAnalyzing your idea...")
-    clarification = await orch.clarify_idea(idea)
-
-    if clarification["is_clear"]:
-        print(f"\nYour idea is clear: {idea}")
-        clarified_idea = idea
-    else:
-        print("\nYour idea could be interpreted in multiple ways:")
-        interps = clarification["interpretations"]
-        options = [f"{i['label']}: {i['description']}" for i in interps]
-        options.append("Use my original idea as-is")
-        options.append("Let me rewrite it")
-
-        choice = get_user_choice("\nWhich interpretation?", options)
-        if choice == "Let me rewrite it":
-            clarified_idea = input("\nRewrite your idea:\n> ").strip()
-            print(f"\nGot it — proceeding with: {clarified_idea}")
-        elif choice == "Use my original idea as-is":
-            clarified_idea = idea
-        else:
-            clarified_idea = choice
-
-    checkpoint.save_checkpoint(session_id, "clarification", {
-        "original_idea": idea,
-        "clarified_idea": clarified_idea,
-        "clarification_result": clarification,
-    })
-    print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
-
-    # Step 2+3: Silent research plan + parallel research
-    print_step(2, "Competitor Sweep & Gap Analysis")
-    print("Generating research plan...")
-    research_plan = await orch.generate_research_plan(clarified_idea)
-
-    print("Running competitor sweep and gap analysis in parallel...")
-    print("(This may take a few minutes)\n")
-    competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan)
-
-    if gap_evidence is None:
-        print("ERROR: Gap analysis failed. Check logs for details.")
-        return
-
-    checkpoint.save_checkpoint(session_id, "competitor_research", {
-        "output": [c.model_dump() for c in competitor_output.competitors],
-    })
-    checkpoint.save_checkpoint(session_id, "gap_evidence", {
-        "output": gap_evidence.model_dump(),
-    })
-
-    comp_count = len(competitor_output.competitors)
-    pain_count = len(gap_evidence.user_pain_points)
-    print(f"Research complete: {comp_count} competitors, {pain_count} gap evidence points found.")
-
-    # Gap synthesis (silent, feeds checkpoint 3)
+async def _run_from_synthesis(
+    orch: "Orchestrator",
+    config: "Config",
+    session_id: str,
+    clarified_idea: str,
+    competitor_output: "CompetitorResearchOutput",
+    gap_evidence: "GapEvidenceOutput",
+    checkpoint_mgr: "CheckpointManager",
+    logger: "RunLogger",
+) -> None:
+    """Shared tail: gap synthesis → personal fit checkpoint → optional build reality check."""
     print("\nSynthesizing gap...")
     gap_synthesis = await orch.run_gap_synthesis(clarified_idea, competitor_output, gap_evidence)
     if gap_synthesis is None:
         print("ERROR: Gap synthesis failed. Check logs for details.")
         return
 
-    checkpoint.save_checkpoint(session_id, "gap_synthesis", {
+    checkpoint_mgr.save_checkpoint(session_id, "gap_synthesis", {
         "output": gap_synthesis.model_dump(),
     })
 
@@ -245,7 +174,7 @@ async def run() -> None:
         print("ERROR: Build complexity assessment failed. Saving gap report.")
         md = format_report(clarified_idea, gap_synthesis, competitor_output)
     else:
-        checkpoint.save_checkpoint(session_id, "build_complexity", {
+        checkpoint_mgr.save_checkpoint(session_id, "build_complexity", {
             "output": build_complexity.model_dump(),
         })
         md = format_report(clarified_idea, gap_synthesis, competitor_output, build_complexity)
@@ -262,8 +191,146 @@ async def run() -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(md)
     print(f"\nFull report saved to {output_path}")
-
     _print_session_stats(logger, session_id)
+
+
+async def run() -> None:
+    config = Config()
+
+    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
+    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
+    checkpoint_mgr = CheckpointManager(session_dir=config.session_dir)
+    logger = RunLogger(log_dir=config.log_dir, session_id="pending")
+
+    orch = Orchestrator(
+        llm_client=llm,
+        search_client=search,
+        checkpoint_mgr=checkpoint_mgr,
+        logger=logger,
+    )
+
+    print_header("Ship or Skip")
+
+    # Step 1: Idea Input & Clarification
+    print_step(1, "Idea Input & Clarification")
+    idea = input("Enter your product idea:\n> ").strip()
+    if not idea:
+        print("No idea entered. Exiting.")
+        return
+
+    session_id = checkpoint_mgr.create_session(idea)
+    logger.session_id = session_id
+    print(f"\nSession: {session_id}")
+
+    print("\nAnalyzing your idea...")
+    clarification = await orch.clarify_idea(idea)
+
+    if clarification["is_clear"]:
+        print(f"\nYour idea is clear: {idea}")
+        clarified_idea = idea
+    else:
+        print("\nYour idea could be interpreted in multiple ways:")
+        interps = clarification["interpretations"]
+        options = [f"{i['label']}: {i['description']}" for i in interps]
+        options.append("Use my original idea as-is")
+        options.append("Let me rewrite it")
+
+        choice = get_user_choice("\nWhich interpretation?", options)
+        if choice == "Let me rewrite it":
+            clarified_idea = input("\nRewrite your idea:\n> ").strip()
+            print(f"\nGot it — proceeding with: {clarified_idea}")
+        elif choice == "Use my original idea as-is":
+            clarified_idea = idea
+        else:
+            clarified_idea = choice
+
+    checkpoint_mgr.save_checkpoint(session_id, "clarification", {
+        "original_idea": idea,
+        "clarified_idea": clarified_idea,
+        "clarification_result": clarification,
+    })
+    print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+
+    # Step 2+3: Silent research plan + parallel research
+    print_step(2, "Competitor Sweep & Gap Analysis")
+    print("Generating research plan...")
+    research_plan = await orch.generate_research_plan(clarified_idea)
+
+    print("Running competitor sweep and gap analysis in parallel...")
+    print("(This may take a few minutes)\n")
+    competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan)
+
+    if gap_evidence is None:
+        print("ERROR: Gap analysis failed. Check logs for details.")
+        return
+
+    checkpoint_mgr.save_checkpoint(session_id, "competitor_research", {
+        "output": [c.model_dump() for c in competitor_output.competitors],
+    })
+    checkpoint_mgr.save_checkpoint(session_id, "gap_evidence", {
+        "output": gap_evidence.model_dump(),
+    })
+
+    comp_count = len(competitor_output.competitors)
+    pain_count = len(gap_evidence.user_pain_points)
+    print(f"Research complete: {comp_count} competitors, {pain_count} gap evidence points found.")
+
+    await _run_from_synthesis(
+        orch, config, session_id, clarified_idea,
+        competitor_output, gap_evidence, checkpoint_mgr, logger,
+    )
+
+
+async def resume_run(session_id: str) -> None:
+    from src.models import CompetitorResearchOutput, CompetitorEntry, GapEvidenceOutput
+
+    config = Config()
+    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
+    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
+    checkpoint_mgr = CheckpointManager(session_dir=config.session_dir)
+    logger = RunLogger(log_dir=config.log_dir, session_id=session_id)
+    orch = Orchestrator(
+        llm_client=llm,
+        search_client=search,
+        checkpoint_mgr=checkpoint_mgr,
+        logger=logger,
+    )
+
+    state = checkpoint_mgr.load_session(session_id)
+    clarified_idea = state.data["clarification"]["clarified_idea"]
+
+    print_header("Ship or Skip — Resuming")
+    print(f"\nIdea: {clarified_idea}")
+
+    has_research = "competitor_research" in state.data and "gap_evidence" in state.data
+
+    if has_research:
+        competitor_output = CompetitorResearchOutput(
+            competitors=[CompetitorEntry(**c) for c in state.data["competitor_research"]["output"]]
+        )
+        gap_evidence = GapEvidenceOutput(**state.data["gap_evidence"]["output"])
+        print("\nResearch already completed — resuming from gap synthesis...\n")
+    else:
+        print_step(2, "Competitor Sweep & Gap Analysis")
+        print("Generating research plan...")
+        research_plan = await orch.generate_research_plan(clarified_idea)
+        print("Running competitor sweep and gap analysis in parallel...")
+        print("(This may take a few minutes)\n")
+        competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan)
+        if gap_evidence is None:
+            print("ERROR: Gap analysis failed. Check logs for details.")
+            return
+        checkpoint_mgr.save_checkpoint(session_id, "competitor_research", {
+            "output": [c.model_dump() for c in competitor_output.competitors],
+        })
+        checkpoint_mgr.save_checkpoint(session_id, "gap_evidence", {
+            "output": gap_evidence.model_dump(),
+        })
+
+    await _run_from_synthesis(
+        orch, config, session_id, clarified_idea,
+        competitor_output, gap_evidence, checkpoint_mgr, logger,
+    )
 
 
 def _print_session_stats(logger: RunLogger, session_id: str) -> None:
@@ -278,13 +345,11 @@ def _print_session_stats(logger: RunLogger, session_id: str) -> None:
 
 def main():
     config = Config()
-    llm = LLMClient(api_key=config.anthropic_api_key, model=config.default_model)
-    search = SearchClient(api_key=config.tavily_api_key, max_results=config.max_search_results)
     checkpoint = CheckpointManager(session_dir=config.session_dir)
 
     incomplete = [
         s for s in checkpoint.list_sessions()
-        if s["current_step"] not in ("build_complexity", "gap_synthesis")
+        if s["current_step"] not in ("build_complexity", "gap_synthesis", "created")
     ]
 
     if incomplete:
@@ -294,7 +359,9 @@ def main():
         print()
         choice = input("Resume a session? Enter number, or press Enter to start fresh: ").strip()
         if choice.isdigit() and 1 <= int(choice) <= len(incomplete):
-            print("Session resume not yet implemented. Starting fresh.")
+            session_id = incomplete[int(choice) - 1]["session_id"]
+            asyncio.run(resume_run(session_id))
+            return
 
     asyncio.run(run())
 
