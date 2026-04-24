@@ -16,6 +16,7 @@ from src.models import (
     BuildComplexityOutput, BuildComplexity,
 )
 from src.prompts.synthesis import SYSTEM_PROMPT as SYNTH_SYSTEM
+from src.prompts.build_complexity import SYSTEM_PROMPT as BUILD_SYSTEM
 
 
 GAP_SYNTHESIS_RESPONSE = json.dumps({
@@ -294,3 +295,12 @@ async def test_build_complexity_agent_returns_none_on_parse_error():
         gap_synthesis=make_gap_synthesis(),
     )
     assert result is None
+
+
+def test_build_complexity_prompt_defines_weekend_as_full_cycle():
+    assert "full user" in BUILD_SYSTEM.lower() or "real-world" in BUILD_SYSTEM.lower()
+
+
+def test_build_complexity_prompt_defines_needs_a_team():
+    assert "needs-a-team" in BUILD_SYSTEM
+    assert "specialized" in BUILD_SYSTEM.lower() or "multiple people" in BUILD_SYSTEM.lower()
