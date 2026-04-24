@@ -102,16 +102,33 @@ class Orchestrator:
         clarified_idea: str,
         research_plan: dict,
     ) -> tuple[CompetitorResearchOutput, GapEvidenceOutput | None]:
-        competitor_task = self.competitor_agent.research_all(
-            competitors=research_plan["competitors"],
-            idea_context=clarified_idea,
+        start = time.time()
+        (competitor_output, comp_in, comp_out, comp_searches), (gap_evidence, mkt_in, mkt_out, mkt_searches) = await asyncio.gather(
+            self.competitor_agent.research_all(
+                competitors=research_plan["competitors"],
+                idea_context=clarified_idea,
+            ),
+            self.market_agent.research(
+                clarified_idea=clarified_idea,
+                search_keywords=research_plan["search_keywords"],
+            ),
         )
-        market_task = self.market_agent.research(
-            clarified_idea=clarified_idea,
-            search_keywords=research_plan["search_keywords"],
+        wall = time.time() - start
+        self.logger.log_agent_run(
+            agent_name="competitor",
+            model=self.llm.model,
+            input_tokens=comp_in,
+            output_tokens=comp_out,
+            wall_clock_seconds=wall,
+            search_count=comp_searches,
         )
-        competitor_output, gap_evidence = await asyncio.gather(
-            competitor_task, market_task
+        self.logger.log_agent_run(
+            agent_name="market",
+            model=self.llm.model,
+            input_tokens=mkt_in,
+            output_tokens=mkt_out,
+            wall_clock_seconds=wall,
+            search_count=mkt_searches,
         )
         return competitor_output, gap_evidence
 

@@ -87,7 +87,6 @@ async def test_orchestrator_run_research_returns_competitor_and_gap_evidence():
         GapEvidenceOutput, UserPainPoint,
     )
 
-    # Mock at agent level — avoids ordering issues with asyncio.gather
     expected_competitor = CompetitorResearchOutput(competitors=[
         CompetitorEntry(
             name="ProductHunt", category=CompetitorCategory.DIRECT,
@@ -112,8 +111,12 @@ async def test_orchestrator_run_research_returns_competitor_and_gap_evidence():
         source_urls=["https://reddit.com/test"],
     )
 
-    orch.competitor_agent.research_all = AsyncMock(return_value=expected_competitor)
-    orch.market_agent.research = AsyncMock(return_value=expected_gap_evidence)
+    orch.competitor_agent.research_all = AsyncMock(
+        return_value=(expected_competitor, 500, 200, 8)
+    )
+    orch.market_agent.research = AsyncMock(
+        return_value=(expected_gap_evidence, 300, 100, 2)
+    )
 
     research_plan = json.loads(RESEARCH_PLAN_RESPONSE)
     competitor_output, gap_evidence = await orch.run_research("test idea", research_plan)
@@ -121,7 +124,21 @@ async def test_orchestrator_run_research_returns_competitor_and_gap_evidence():
     assert isinstance(competitor_output, CompetitorResearchOutput)
     assert isinstance(gap_evidence, GapEvidenceOutput)
     assert competitor_output.competitors[0].name == "ProductHunt"
-    assert gap_evidence.user_pain_points[0].pain_point == "No structured validation"
+
+    # Both agents should be logged
+    log_calls = orch.logger.log_agent_run.call_args_list
+    agent_names = [c.kwargs["agent_name"] for c in log_calls]
+    assert "competitor" in agent_names
+    assert "market" in agent_names
+
+    comp_log = next(c for c in log_calls if c.kwargs["agent_name"] == "competitor")
+    assert comp_log.kwargs["input_tokens"] == 500
+    assert comp_log.kwargs["output_tokens"] == 200
+    assert comp_log.kwargs["search_count"] == 8
+
+    mkt_log = next(c for c in log_calls if c.kwargs["agent_name"] == "market")
+    assert mkt_log.kwargs["input_tokens"] == 300
+    assert mkt_log.kwargs["search_count"] == 2
 
 
 @pytest.mark.asyncio

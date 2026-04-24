@@ -197,8 +197,12 @@ async def test_full_flow_to_gap_synthesis():
     )
 
     # Mock parallel phase at agent level to avoid asyncio.gather ordering issues
-    orch.competitor_agent.research_all = AsyncMock(return_value=_make_competitor_output())
-    orch.market_agent.research = AsyncMock(return_value=_make_gap_evidence())
+    orch.competitor_agent.research_all = AsyncMock(
+        return_value=(_make_competitor_output(), 500, 200, 16)
+    )
+    orch.market_agent.research = AsyncMock(
+        return_value=(_make_gap_evidence(), 300, 100, 2)
+    )
 
     clarification = await orch.clarify_idea("A tool to check if your side project idea already exists")
     assert clarification["is_clear"] is True
@@ -253,6 +257,14 @@ async def test_full_flow_with_build_complexity():
         search_client=search,
         checkpoint_mgr=checkpoint,
         logger=logger,
+    )
+
+    # Mock parallel phase agents (for consistency with test_full_flow_to_gap_synthesis)
+    orch.competitor_agent.research_all = AsyncMock(
+        return_value=(_make_competitor_output(), 500, 200, 16)
+    )
+    orch.market_agent.research = AsyncMock(
+        return_value=(_make_gap_evidence(), 300, 100, 2)
     )
 
     gap_synthesis = GapSynthesisOutput(
