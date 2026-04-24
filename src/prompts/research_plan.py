@@ -7,6 +7,7 @@ Rules:
 - Include at least 3 direct competitors, 2 indirect competitors, 1 adjacent market competitor, and 1 free alternative
 - Indirect competitors include platforms that solve overlapping user needs through different means
 - Free alternatives include anything users currently do for free instead of paying for a product like this
+- IMPORTANT: Always consider AI-native alternatives in your competitor list — LLM prompts (ChatGPT, Claude), agent workflows (n8n, Zapier, Make), no-code tools, API wrappers, or open-source scripts that solve the same problem. These are often the most relevant competition for builders and are routinely missed by focusing only on mainstream apps.
 - For search_keywords, focus entirely on finding user complaints, pain points, and unresolved frustrations about existing solutions
 - Propose specific search keywords (not generic) — include product names where known"""
 
