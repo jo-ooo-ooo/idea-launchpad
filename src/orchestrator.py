@@ -12,8 +12,8 @@ from src.agents.market import MarketAgent
 from src.agents.synthesis import SynthesisAgent
 from src.agents.build_complexity import BuildComplexityAgent
 from src.models import (
-    GapSynthesisOutput, GapEvidenceOutput,
-    CompetitorResearchOutput, BuildComplexityOutput,
+    SynthesisOutput, MarketResearchOutput,
+    CompetitorResearchOutput,
 )
 from src.prompts.clarification import (
     SYSTEM_PROMPT as CLARIFY_SYSTEM,
@@ -101,7 +101,7 @@ class Orchestrator:
         self,
         clarified_idea: str,
         research_plan: dict,
-    ) -> tuple[CompetitorResearchOutput, GapEvidenceOutput | None]:
+    ) -> tuple[CompetitorResearchOutput, MarketResearchOutput | None]:
         start = time.time()
         (competitor_output, comp_in, comp_out, comp_searches), (gap_evidence, mkt_in, mkt_out, mkt_searches) = await asyncio.gather(
             self.competitor_agent.research_all(
@@ -136,8 +136,8 @@ class Orchestrator:
         self,
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
-        gap_evidence: GapEvidenceOutput,
-    ) -> GapSynthesisOutput | None:
+        gap_evidence: MarketResearchOutput | dict,
+    ) -> SynthesisOutput | None:
         start = time.time()
         result, input_tokens, output_tokens = await self.synthesis_agent.synthesize(
             clarified_idea=clarified_idea,
@@ -157,8 +157,8 @@ class Orchestrator:
     async def run_build_complexity(
         self,
         clarified_idea: str,
-        gap_synthesis: GapSynthesisOutput,
-    ) -> BuildComplexityOutput | None:
+        gap_synthesis: SynthesisOutput | dict,
+    ) -> dict | None:
         start = time.time()
         result, input_tokens, output_tokens = await self.build_complexity_agent.assess(
             clarified_idea=clarified_idea,

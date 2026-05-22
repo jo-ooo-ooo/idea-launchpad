@@ -12,8 +12,8 @@ from src.checkpoint import CheckpointManager
 from src.logger import RunLogger
 from src.orchestrator import Orchestrator
 from src.models import (
-    GapSynthesisOutput, CompetitorResearchOutput, CompetitorEntry,
-    GapEvidenceOutput, BuildComplexityOutput,
+    SynthesisOutput, CompetitorResearchOutput, CompetitorEntry,
+    MarketResearchOutput,
 )
 
 
@@ -40,38 +40,40 @@ def get_user_choice(prompt: str, options: list[str]) -> str:
 
 def format_report(
     clarified_idea: str,
-    gap_synthesis: GapSynthesisOutput,
+    gap_synthesis: SynthesisOutput | dict,
     competitor_output: CompetitorResearchOutput,
-    build_complexity: BuildComplexityOutput | None = None,
+    build_complexity: dict | None = None,
 ) -> str:
+    # Support both new SynthesisOutput and legacy dict formats
+    if isinstance(gap_synthesis, dict):
+        exec_summary = gap_synthesis.get("executive_summary", gap_synthesis.get("gap_summary", ""))
+        recommendation = gap_synthesis.get("recommendation", "")
+    else:
+        exec_summary = gap_synthesis.executive_summary
+        recommendation = gap_synthesis.recommendation.value if hasattr(gap_synthesis.recommendation, "value") else str(gap_synthesis.recommendation)
+
     lines = [
         "# Ship or Skip — Report",
         "",
         f"**Idea:** {clarified_idea}",
         f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         "",
-        "## Gap Summary",
+        "## Executive Summary",
         "",
-        gap_synthesis.gap_summary,
+        exec_summary,
         "",
-        f"**Solution completeness:** {gap_synthesis.solution_completeness.value}",
-        f"**Confidence:** {gap_synthesis.gap_confidence} ({gap_synthesis.source_count} sources)",
-        "",
-        "## Top Complaints",
+        f"**Recommendation:** {recommendation}",
         "",
     ]
-    for complaint in gap_synthesis.top_complaints:
-        lines.append(f"- {complaint}")
-    lines.append("")
 
     lines.extend([
         "## Competitors",
         "",
-        "| Name | Category | Solution Completeness |",
-        "|------|----------|-----------------------|",
+        "| Name | Category | Use Case Fit |",
+        "|------|----------|--------------|",
     ])
     for c in competitor_output.competitors:
-        lines.append(f"| {c.name} | {c.category.value} | {c.solution_completeness_note} |")
+        lines.append(f"| {c.name} | {c.category.value} | {c.use_case_fit} |")
     lines.append("")
 
     all_sources = []
@@ -84,36 +86,14 @@ def format_report(
         lines.append("")
 
     if build_complexity is not None:
+        bc = build_complexity if isinstance(build_complexity, dict) else build_complexity.model_dump()
         lines.extend([
             "## Build Reality Check",
             "",
-            f"**Minimal cycle:** {build_complexity.minimal_cycle}",
-            f"**Complexity:** {build_complexity.complexity.value}",
+            f"**Minimal cycle:** {bc.get('minimal_cycle', '')}",
+            f"**Complexity:** {bc.get('complexity', '')}",
             "",
-            "### Tools",
-            "",
-            "| Tool | Use Case | Shortcut Level |",
-            "|------|----------|----------------|",
         ])
-        for tool in build_complexity.tools:
-            lines.append(f"| {tool.tool} | {tool.use_case} | {tool.shortcut_level} |")
-        lines.append("")
-
-        lines.extend([
-            "### Services Needed",
-            "",
-            "| Service | Why Needed | Cost |",
-            "|---------|------------|------|",
-        ])
-        for svc in build_complexity.services_needed:
-            lines.append(f"| {svc.service} | {svc.why_needed} | {svc.cost_note} |")
-        lines.append("")
-
-        if build_complexity.biggest_unknowns:
-            lines.extend(["### Biggest Unknowns", ""])
-            for unknown in build_complexity.biggest_unknowns:
-                lines.append(f"- {unknown}")
-            lines.append("")
 
     return "\n".join(lines)
 
@@ -124,7 +104,7 @@ async def _run_from_synthesis(
     session_id: str,
     clarified_idea: str,
     competitor_output: "CompetitorResearchOutput",
-    gap_evidence: "GapEvidenceOutput",
+    gap_evidence: "MarketResearchOutput",
     checkpoint_mgr: "CheckpointManager",
     logger: "RunLogger",
 ) -> None:
@@ -136,17 +116,15 @@ async def _run_from_synthesis(
         return
 
     checkpoint_mgr.save_checkpoint(session_id, "gap_synthesis", {
-        "output": gap_synthesis.model_dump(),
+        "output": gap_synthesis.model_dump() if hasattr(gap_synthesis, "model_dump") else gap_synthesis,
     })
 
     # Step 4: Personal Fit Checkpoint
     print_step(4, "Personal Fit Checkpoint")
-    print(f"Gap summary: {gap_synthesis.gap_summary}")
-    print(f"\nSolution completeness: {gap_synthesis.solution_completeness.value}")
-    print(f"Confidence: {gap_synthesis.gap_confidence} ({gap_synthesis.source_count} sources)")
-    print("\nTop complaints:")
-    for complaint in gap_synthesis.top_complaints:
-        print(f"  - {complaint}")
+    exec_summary = gap_synthesis.executive_summary if hasattr(gap_synthesis, "executive_summary") else str(gap_synthesis)
+    recommendation = gap_synthesis.recommendation.value if hasattr(gap_synthesis, "recommendation") else ""
+    print(f"Executive summary: {exec_summary}")
+    print(f"\nRecommendation: {recommendation}")
 
     choice = get_user_choice(
         "\nWhat would you like to do?",
@@ -174,18 +152,14 @@ async def _run_from_synthesis(
         print("ERROR: Build complexity assessment failed. Saving gap report.")
         md = format_report(clarified_idea, gap_synthesis, competitor_output)
     else:
+        bc_dict = build_complexity if isinstance(build_complexity, dict) else build_complexity.model_dump()
         checkpoint_mgr.save_checkpoint(session_id, "build_complexity", {
-            "output": build_complexity.model_dump(),
+            "output": bc_dict,
         })
         md = format_report(clarified_idea, gap_synthesis, competitor_output, build_complexity)
-        print_header(f"BUILD COMPLEXITY: {build_complexity.complexity.value.upper()}")
-        print(f"Minimal cycle: {build_complexity.minimal_cycle}")
-        print("\nTools:")
-        for tool in build_complexity.tools:
-            print(f"  - {tool.tool} ({tool.shortcut_level}): {tool.use_case}")
-        print("\nBiggest unknowns:")
-        for unknown in build_complexity.biggest_unknowns:
-            print(f"  - {unknown}")
+        complexity_val = bc_dict.get("complexity", "unknown")
+        print_header(f"BUILD COMPLEXITY: {str(complexity_val).upper()}")
+        print(f"Minimal cycle: {bc_dict.get('minimal_cycle', '')}")
 
     output_path = Path(config.session_dir) / session_id / "report.md"
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -312,7 +286,7 @@ async def resume_run(session_id: str) -> None:
         competitor_output = CompetitorResearchOutput(
             competitors=[CompetitorEntry(**c) for c in state.data["competitor_research"]["output"]]
         )
-        gap_evidence = GapEvidenceOutput(**state.data["gap_evidence"]["output"])
+        gap_evidence = MarketResearchOutput(**state.data["gap_evidence"]["output"])
         print("\nResearch already completed — resuming from gap synthesis...\n")
     else:
         print_step(2, "Competitor Sweep & Gap Analysis")

@@ -3,7 +3,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
-from src.models import CompetitorResearchOutput, GapEvidenceOutput, GapSynthesisOutput
+from src.models import CompetitorResearchOutput
 from src.prompts.synthesis import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.utils import parse_json
 
@@ -24,13 +24,13 @@ class SynthesisAgent:
         self,
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
-        gap_evidence: GapEvidenceOutput,
-    ) -> tuple[GapSynthesisOutput | None, int, int]:
+        gap_evidence: dict,
+    ) -> tuple[dict | None, int, int]:
         competitor_data = json.dumps(
             [c.model_dump() for c in competitor_output.competitors],
             indent=2,
         )
-        gap_evidence_data = json.dumps(gap_evidence.model_dump(), indent=2)
+        gap_evidence_data = json.dumps(gap_evidence if isinstance(gap_evidence, dict) else gap_evidence.model_dump(), indent=2)
 
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=clarified_idea,
@@ -46,7 +46,7 @@ class SynthesisAgent:
 
         try:
             data = parse_json(response.text)
-            return GapSynthesisOutput(**data), response.input_tokens, response.output_tokens
+            return data, response.input_tokens, response.output_tokens
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:

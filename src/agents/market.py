@@ -2,7 +2,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
-from src.models import GapEvidenceOutput
+from src.models import MarketResearchOutput
 from src.search import SearchClient
 from src.prompts.market import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.utils import parse_json
@@ -26,7 +26,7 @@ class MarketAgent:
         self,
         clarified_idea: str,
         search_keywords: dict,
-    ) -> tuple[GapEvidenceOutput | None, int, int, int]:
+    ) -> tuple[MarketResearchOutput | None, int, int, int]:
         all_results = []
         search_count = 0
         for category, keywords in search_keywords.items():
@@ -67,7 +67,7 @@ class MarketAgent:
 
         try:
             data = parse_json(response.text)
-            return GapEvidenceOutput(**data), response.input_tokens, response.output_tokens, search_count
+            return MarketResearchOutput(**data), response.input_tokens, response.output_tokens, search_count
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:

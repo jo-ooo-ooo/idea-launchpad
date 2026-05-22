@@ -2,7 +2,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
-from src.models import GapSynthesisOutput, BuildComplexityOutput
+from src.models import SynthesisOutput
 from src.search import SearchClient
 from src.prompts.build_complexity import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.utils import parse_json
@@ -25,8 +25,8 @@ class BuildComplexityAgent:
     async def assess(
         self,
         clarified_idea: str,
-        gap_synthesis: GapSynthesisOutput,
-    ) -> tuple[BuildComplexityOutput | None, int, int]:
+        gap_synthesis: SynthesisOutput | dict,
+    ) -> tuple[dict | None, int, int]:
         search_queries = [
             f"{clarified_idea} no-code solution",
             f"{clarified_idea} MCP",
@@ -50,9 +50,14 @@ class BuildComplexityAgent:
             f"**{r.title}** ({r.url})\n{r.content}" for r in unique_results[:12]
         )
 
+        gap_summary = (
+            gap_synthesis.get("gap_summary", "")
+            if isinstance(gap_synthesis, dict)
+            else getattr(gap_synthesis, "gap_summary", getattr(gap_synthesis, "executive_summary", ""))
+        )
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=clarified_idea,
-            gap_summary=gap_synthesis.gap_summary,
+            gap_summary=gap_summary,
             search_results=search_text,
         )
 
@@ -64,7 +69,7 @@ class BuildComplexityAgent:
 
         try:
             data = parse_json(response.text)
-            return BuildComplexityOutput(**data), response.input_tokens, response.output_tokens
+            return data, response.input_tokens, response.output_tokens
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:
