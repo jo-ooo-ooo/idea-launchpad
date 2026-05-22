@@ -1,12 +1,15 @@
 import json
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from src.orchestrator import Orchestrator
 from src.llm_client import LLMResponse
 from src.search import SearchResult
 from src.models import (
-    GapSynthesisOutput, BuildComplexityOutput, SolutionCompleteness, BuildComplexity,
-    CompetitorResearchOutput, CompetitorEntry, CompetitorCategory, GapEvidenceOutput, UserPainPoint,
+    SynthesisOutput, CompetitorResearchOutput, CompetitorEntry, CompetitorCategory,
+    MarketResearchOutput, UserPainPoint,
+    MarketContext, MarketSizing, RegulatoryLandscape, UnitEconomics,
+    DimensionScore, ConfidenceLevel, CompetitiveLandscapeSummary,
+    CompetitorCategorySummary, Recommendation,
 )
 
 
@@ -22,8 +25,18 @@ RESEARCH_PLAN_RESPONSE = json.dumps({
         {"name": "Indie Hackers", "category": "indirect", "why_included": "Community validation"},
     ],
     "search_keywords": {
-        "user_complaints": ["validate side project idea site:reddit.com"],
-        "gap_evidence": ["side project idea validation frustrations"],
+        "market_trends": ["side project idea validation trends"],
+        "user_pain_points": ["validate side project idea site:reddit.com"],
+        "market_sizing": ["side project market size"],
+        "regulatory": [],
+        "unit_economics": ["side project app CAC benchmark"],
+        "competitor_deep_dive": ["ProductHunt vs Indie Hackers review"],
+    },
+    "research_scope": {
+        "geography": "US",
+        "segments_to_explore": ["indie hackers", "solo founders"],
+        "regulatory_areas": [],
+        "time_horizon": "2023–2025",
     },
 })
 
@@ -39,7 +52,7 @@ COMPETITOR_RESPONSE_PH = json.dumps({
     "user_pain_points_unsatisfied": ["no validation before launch", "no gap analysis"],
     "estimated_users": "5M MAU",
     "pricing_tiers": [],
-    "solution_completeness_note": "Covers post-build discovery only. No pre-build validation.",
+    "use_case_fit": "Covers post-build discovery only. No pre-build validation.",
     "source_urls": ["https://producthunt.com"],
 })
 
@@ -55,11 +68,11 @@ COMPETITOR_RESPONSE_IH = json.dumps({
     "user_pain_points_unsatisfied": ["manual and slow", "opinion-based not data-based"],
     "estimated_users": "1M MAU",
     "pricing_tiers": [],
-    "solution_completeness_note": "Community opinions, not structured research.",
+    "use_case_fit": "Community opinions, not structured research.",
     "source_urls": ["https://indiehackers.com"],
 })
 
-GAP_EVIDENCE_RESPONSE = json.dumps({
+MARKET_RESEARCH_RESPONSE = json.dumps({
     "user_pain_points": [
         {
             "pain_point": "No automated way to check if an idea already exists",
@@ -80,22 +93,81 @@ GAP_EVIDENCE_RESPONSE = json.dumps({
             "source_count": 6,
         },
     ],
+    "market_context": {
+        "technology_shifts": [],
+        "regulatory_changes": [],
+        "cultural_behavioral_trends": [],
+        "platform_ecosystem_changes": [],
+        "macro_conditions": [],
+    },
+    "market_sizing": {
+        "tam": "$5B",
+        "tam_source": "IDC 2024",
+        "sam": "$500M",
+        "sam_methodology": "TAM × 10%",
+        "som": "$50M",
+        "som_methodology": "SAM × 10%",
+        "target_geography": "US",
+        "confidence_note": "estimated",
+    },
+    "user_segments": [],
+    "regulatory_landscape": {
+        "key_regulations": [],
+        "risks": [],
+        "uncertainty_flags": [],
+    },
+    "unit_economics": {
+        "benchmark_cac": "$10",
+        "benchmark_conversion_rate": "5%",
+        "benchmark_retention": "D30: 15%",
+        "benchmark_arpu": "$12/mo",
+        "pricing_analysis": "Market supports $12/mo",
+        "confidence_note": "estimated",
+    },
     "source_urls": [
         "https://reddit.com/r/sideproject/test",
         "https://indiehackers.com/post/test",
     ],
 })
 
-GAP_SYNTHESIS_RESPONSE = json.dumps({
-    "gap_summary": "Existing platforms cover post-build exposure (ProductHunt) and community opinions (Indie Hackers) but none automate pre-build validation — checking if the idea exists and where the real gaps are.",
-    "solution_completeness": "poorly-covered",
-    "top_complaints": [
-        "No automated competitor discovery",
-        "Gap analysis requires manual research",
-        "Community feedback is opinion-based, not data-driven",
+SYNTHESIS_RESPONSE = json.dumps({
+    "executive_summary": "Existing platforms cover post-build exposure and community opinions but none automate pre-build validation.",
+    "opportunity_scores": [
+        {
+            "dimension_name": "Unmet pain points",
+            "evidence": "Reddit and IndieHackers threads cite manual research burden",
+            "reasoning": "High severity gap with no automated solution",
+            "score": 4,
+            "confidence": "high",
+            "data_gaps": [],
+        }
     ],
-    "gap_confidence": "high",
-    "source_count": 18,
+    "competitive_landscape": {
+        "positioning_summary": "White space in automated pre-build validation",
+        "competitive_density": "sparse",
+        "key_differentiator_needed": "Automated competitor discovery and gap analysis",
+        "competitor_categories": [
+            {
+                "category": "Direct",
+                "names": ["ProductHunt"],
+                "threat_level": "low",
+                "summary": "Post-build only, no pre-build validation",
+            }
+        ],
+    },
+    "pain_point_priorities": [
+        {
+            "pain_point": "No automated competitor discovery",
+            "severity": "high",
+            "gap_assessment": "No current automated solution",
+            "opportunity_size": "Large",
+        }
+    ],
+    "segment_analysis": [],
+    "key_risks": [],
+    "insufficient_data_flags": [],
+    "recommendation": "cautious-go",
+    "recommendation_narrative": "Gap is real but market is nascent.",
 })
 
 BUILD_COMPLEXITY_RESPONSE = json.dumps({
@@ -125,7 +197,7 @@ def _make_competitor_output():
             key_features=["launches", "upvotes"], main_user_flow="Submit, get upvotes",
             app_store_rating=None, user_pain_points_satisfied=["exposure"],
             user_pain_points_unsatisfied=["no validation"], estimated_users="5M MAU",
-            pricing_tiers=[], solution_completeness_note="Post-build discovery only.",
+            pricing_tiers=[], use_case_fit="Post-build discovery only.",
             source_urls=["https://producthunt.com"],
         ),
         CompetitorEntry(
@@ -134,14 +206,14 @@ def _make_competitor_output():
             key_features=["forum"], main_user_flow="Post question, get advice",
             app_store_rating=None, user_pain_points_satisfied=["community support"],
             user_pain_points_unsatisfied=["manual and slow"], estimated_users="1M MAU",
-            pricing_tiers=[], solution_completeness_note="Community opinions, not structured research.",
+            pricing_tiers=[], use_case_fit="Community opinions, not structured research.",
             source_urls=["https://indiehackers.com"],
         ),
     ])
 
 
-def _make_gap_evidence():
-    return GapEvidenceOutput(
+def _make_market_output():
+    return MarketResearchOutput(
         user_pain_points=[
             UserPainPoint(
                 pain_point="No automated way to check if an idea already exists",
@@ -160,14 +232,80 @@ def _make_gap_evidence():
                 source_count=6,
             ),
         ],
+        market_context=MarketContext(
+            technology_shifts=[],
+            regulatory_changes=[],
+            cultural_behavioral_trends=[],
+            platform_ecosystem_changes=[],
+            macro_conditions=[],
+        ),
+        market_sizing=MarketSizing(
+            tam="$5B",
+            tam_source="IDC 2024",
+            sam="$500M",
+            sam_methodology="TAM × 10%",
+            som="$50M",
+            som_methodology="SAM × 10%",
+            target_geography="US",
+            confidence_note="estimated",
+        ),
+        user_segments=[],
+        regulatory_landscape=RegulatoryLandscape(
+            key_regulations=[],
+            risks=[],
+            uncertainty_flags=[],
+        ),
+        unit_economics=UnitEconomics(
+            benchmark_cac="$10",
+            benchmark_conversion_rate="5%",
+            benchmark_retention="D30: 15%",
+            benchmark_arpu="$12/mo",
+            pricing_analysis="Market supports $12/mo",
+            confidence_note="estimated",
+        ),
         source_urls=["https://reddit.com/r/sideproject/test", "https://indiehackers.com/post/test"],
     )
 
 
-async def test_full_flow_to_gap_synthesis():
-    """Test the flow from clarification through gap synthesis (steps 1-3+synthesis).
+def _make_synthesis_output():
+    return SynthesisOutput(
+        executive_summary="Existing platforms don't automate pre-build validation.",
+        opportunity_scores=[
+            DimensionScore(
+                dimension_name="Unmet pain points",
+                evidence="Multiple Reddit threads",
+                reasoning="High severity, no current solution",
+                score=4,
+                confidence=ConfidenceLevel.HIGH,
+                data_gaps=[],
+            )
+        ],
+        competitive_landscape=CompetitiveLandscapeSummary(
+            positioning_summary="White space in pre-build validation",
+            competitive_density="sparse",
+            key_differentiator_needed="Automated gap analysis",
+            competitor_categories=[
+                CompetitorCategorySummary(
+                    category="Direct",
+                    names=["ProductHunt"],
+                    threat_level="low",
+                    summary="Post-build only",
+                )
+            ],
+        ),
+        pain_point_priorities=[],
+        segment_analysis=[],
+        key_risks=[],
+        insufficient_data_flags=[],
+        recommendation=Recommendation.CAUTIOUS_GO,
+        recommendation_narrative="Gap is real but market is nascent.",
+    )
 
-    The parallel competitor + gap evidence phase is mocked at agent level to avoid
+
+async def test_full_flow_to_synthesis():
+    """Test the flow from clarification through synthesis (steps 1-3+synthesis).
+
+    The parallel competitor + market research phase is mocked at agent level to avoid
     asyncio.gather non-determinism with sequential LLM side_effect lists.
     """
     llm = MagicMock()
@@ -175,7 +313,7 @@ async def test_full_flow_to_gap_synthesis():
     llm.call = AsyncMock(side_effect=[
         LLMResponse(text=CLARIFICATION_RESPONSE, model="claude-test", input_tokens=100, output_tokens=50),
         LLMResponse(text=RESEARCH_PLAN_RESPONSE, model="claude-test", input_tokens=150, output_tokens=80),
-        LLMResponse(text=GAP_SYNTHESIS_RESPONSE, model="claude-test", input_tokens=300, output_tokens=120),
+        LLMResponse(text=SYNTHESIS_RESPONSE, model="claude-test", input_tokens=300, output_tokens=120),
     ])
 
     search = MagicMock()
@@ -201,7 +339,7 @@ async def test_full_flow_to_gap_synthesis():
         return_value=(_make_competitor_output(), 500, 200, 16)
     )
     orch.market_agent.research = AsyncMock(
-        return_value=(_make_gap_evidence(), 300, 100, 2)
+        return_value=(_make_market_output(), 300, 100, 2)
     )
 
     clarification = await orch.clarify_idea("A tool to check if your side project idea already exists")
@@ -210,23 +348,22 @@ async def test_full_flow_to_gap_synthesis():
     research_plan = await orch.generate_research_plan("A tool to check if your side project idea already exists")
     assert len(research_plan["competitors"]) == 2
 
-    competitor_output, gap_evidence = await orch.run_research(
+    competitor_output, market_output = await orch.run_research(
         "A tool to check if your side project idea already exists",
         research_plan,
     )
     assert len(competitor_output.competitors) == 2
-    assert gap_evidence is not None
-    assert len(gap_evidence.user_pain_points) == 2
+    assert market_output is not None
+    assert len(market_output.user_pain_points) == 2
 
-    gap_synthesis = await orch.run_gap_synthesis(
+    synthesis = await orch.run_synthesis(
         "A tool to check if your side project idea already exists",
         competitor_output,
-        gap_evidence,
+        market_output,
     )
-    assert isinstance(gap_synthesis, GapSynthesisOutput)
-    assert gap_synthesis.solution_completeness == SolutionCompleteness.POORLY_COVERED
-    assert gap_synthesis.gap_confidence == "high"
-    assert len(gap_synthesis.top_complaints) == 3
+    assert isinstance(synthesis, SynthesisOutput)
+    assert synthesis.recommendation == Recommendation.CAUTIOUS_GO
+    assert len(synthesis.opportunity_scores) >= 1
 
 
 async def test_full_flow_with_build_complexity():
@@ -259,33 +396,19 @@ async def test_full_flow_with_build_complexity():
         logger=logger,
     )
 
-    # Mock parallel phase agents (for consistency with test_full_flow_to_gap_synthesis)
-    orch.competitor_agent.research_all = AsyncMock(
-        return_value=(_make_competitor_output(), 500, 200, 16)
-    )
-    orch.market_agent.research = AsyncMock(
-        return_value=(_make_gap_evidence(), 300, 100, 2)
-    )
-
-    gap_synthesis = GapSynthesisOutput(
-        gap_summary="Existing platforms don't automate pre-build validation.",
-        solution_completeness=SolutionCompleteness.POORLY_COVERED,
-        top_complaints=["No automated competitor discovery"],
-        gap_confidence="high",
-        source_count=18,
-    )
+    synthesis = _make_synthesis_output()
 
     build_complexity = await orch.run_build_complexity(
         "A tool to check if your side project idea already exists",
-        gap_synthesis,
+        synthesis,
     )
-    assert isinstance(build_complexity, BuildComplexityOutput)
-    assert build_complexity.complexity == BuildComplexity.MONTH_LONG
-    assert len(build_complexity.tools) == 3
-    assert len(build_complexity.services_needed) == 2
+    assert build_complexity is not None
+    assert build_complexity["complexity"] == "month-long"
+    assert len(build_complexity["tools"]) == 3
+    assert len(build_complexity["services_needed"]) == 2
 
 
-def test_format_report_gap_only():
+def test_format_report_synthesis():
     from src.main import format_report
 
     competitor_output = CompetitorResearchOutput(competitors=[
@@ -301,33 +424,24 @@ def test_format_report_gap_only():
             user_pain_points_unsatisfied=["no validation"],
             estimated_users="5M",
             pricing_tiers=[],
-            solution_completeness_note="Post-build only.",
+            use_case_fit="Post-build only.",
             source_urls=["https://producthunt.com"],
         )
     ])
 
-    gap_synthesis = GapSynthesisOutput(
-        gap_summary="No pre-build validation exists.",
-        solution_completeness=SolutionCompleteness.POORLY_COVERED,
-        top_complaints=["no automation"],
-        gap_confidence="high",
-        source_count=5,
-    )
+    synthesis = _make_synthesis_output()
 
     report = format_report(
-        clarified_idea="Pre-flight check for side projects",
-        gap_synthesis=gap_synthesis,
+        idea="Pre-flight check for side projects",
+        synthesis=synthesis,
         competitor_output=competitor_output,
     )
 
     assert "Ship or Skip" in report
-    assert "No pre-build validation" in report
     assert "ProductHunt" in report
-    assert "no automation" in report
     assert "Build Reality Check" not in report
 
 
-from unittest.mock import patch
 from src.main import resume_run
 from src.checkpoint import CheckpointManager
 
@@ -347,7 +461,7 @@ async def test_resume_skips_research_when_already_saved(tmp_path):
             "monetization_model": "free", "key_features": [], "main_user_flow": "test",
             "app_store_rating": None, "user_pain_points_satisfied": [],
             "user_pain_points_unsatisfied": [], "estimated_users": "1M",
-            "pricing_tiers": [], "solution_completeness_note": "partial",
+            "pricing_tiers": [], "use_case_fit": "partial",
             "source_urls": [],
         }]
     })
@@ -358,20 +472,33 @@ async def test_resume_skips_research_when_already_saved(tmp_path):
                 "existing_solutions": "none", "source_description": "Reddit",
                 "source_url": "https://reddit.com/test", "source_count": 3,
             }],
+            "market_context": {
+                "technology_shifts": [], "regulatory_changes": [],
+                "cultural_behavioral_trends": [], "platform_ecosystem_changes": [],
+                "macro_conditions": [],
+            },
+            "market_sizing": {
+                "tam": "$1B", "tam_source": "Statista", "sam": "$100M",
+                "sam_methodology": "TAM × 10%", "som": "$10M",
+                "som_methodology": "SAM × 10%", "target_geography": "US",
+                "confidence_note": "estimated",
+            },
+            "user_segments": [],
+            "regulatory_landscape": {"key_regulations": [], "risks": [], "uncertainty_flags": []},
+            "unit_economics": {
+                "benchmark_cac": "$5", "benchmark_conversion_rate": "3%",
+                "benchmark_retention": "D30: 10%", "benchmark_arpu": "$10/mo",
+                "pricing_analysis": "Market supports $10/mo",
+                "confidence_note": "estimated",
+            },
             "source_urls": ["https://reddit.com/test"],
         }
     })
 
-    gap_synthesis_result = GapSynthesisOutput(
-        gap_summary="No pre-build validation exists.",
-        solution_completeness=SolutionCompleteness.POORLY_COVERED,
-        top_complaints=["no automation"],
-        gap_confidence="high",
-        source_count=3,
-    )
+    synthesis_result = _make_synthesis_output()
 
     mock_orch = MagicMock()
-    mock_orch.run_gap_synthesis = AsyncMock(return_value=gap_synthesis_result)
+    mock_orch.run_synthesis = AsyncMock(return_value=synthesis_result)
     mock_orch.generate_research_plan = AsyncMock()
 
     mock_config = MagicMock()
@@ -396,8 +523,8 @@ async def test_resume_skips_research_when_already_saved(tmp_path):
          patch("builtins.input", return_value="3"):  # "3" = "Save summary and exit"
         await resume_run(session_id)
 
-    # run_gap_synthesis was called — research was NOT re-run
-    mock_orch.run_gap_synthesis.assert_called_once()
+    # run_synthesis was called — research was NOT re-run
+    mock_orch.run_synthesis.assert_called_once()
     mock_orch.generate_research_plan.assert_not_called()
 
 
@@ -411,23 +538,30 @@ async def test_resume_reruns_research_when_not_saved(tmp_path):
         "clarification_result": {"is_clear": True},
     })
 
-    gap_synthesis_result = GapSynthesisOutput(
-        gap_summary="No pre-build validation exists.",
-        solution_completeness=SolutionCompleteness.POORLY_COVERED,
-        top_complaints=["no automation"],
-        gap_confidence="high",
-        source_count=3,
-    )
+    synthesis_result = _make_synthesis_output()
     competitor_output = _make_competitor_output()
-    gap_evidence = _make_gap_evidence()
+    market_output = _make_market_output()
 
     mock_orch = MagicMock()
     mock_orch.generate_research_plan = AsyncMock(return_value={
         "competitors": [{"name": "TestCo", "category": "direct", "why_included": "test"}],
-        "search_keywords": {"user_complaints": ["test"], "gap_evidence": ["test"]},
+        "search_keywords": {
+            "market_trends": ["test"],
+            "user_pain_points": ["test"],
+            "market_sizing": [],
+            "regulatory": [],
+            "unit_economics": [],
+            "competitor_deep_dive": [],
+        },
+        "research_scope": {
+            "geography": "US",
+            "segments_to_explore": [],
+            "regulatory_areas": [],
+            "time_horizon": "2023-2025",
+        },
     })
-    mock_orch.run_research = AsyncMock(return_value=(competitor_output, gap_evidence))
-    mock_orch.run_gap_synthesis = AsyncMock(return_value=gap_synthesis_result)
+    mock_orch.run_research = AsyncMock(return_value=(competitor_output, market_output))
+    mock_orch.run_synthesis = AsyncMock(return_value=synthesis_result)
 
     mock_config = MagicMock()
     mock_config.session_dir = str(tmp_path / "sessions")
@@ -453,4 +587,4 @@ async def test_resume_reruns_research_when_not_saved(tmp_path):
 
     mock_orch.generate_research_plan.assert_called_once()
     mock_orch.run_research.assert_called_once()
-    mock_orch.run_gap_synthesis.assert_called_once()
+    mock_orch.run_synthesis.assert_called_once()
