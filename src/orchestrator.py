@@ -43,6 +43,25 @@ class Orchestrator:
         self.build_complexity_agent = BuildComplexityAgent(llm_client=llm_client, search_client=search_client, logger=logger)
         self.session_id: str | None = None
 
+    @staticmethod
+    def _build_intake_context(intake: dict | None) -> str:
+        if not intake:
+            return ""
+        parts = []
+        if intake.get("target_geography"):
+            parts.append(f"Target geography: {intake['target_geography']}")
+        if intake.get("target_segment"):
+            parts.append(f"Target segment hypothesis: {intake['target_segment']}")
+        if intake.get("known_competitors"):
+            parts.append(f"Known competitors: {', '.join(intake['known_competitors'])}")
+        if intake.get("pricing_hypothesis"):
+            parts.append(f"Pricing hypothesis: {intake['pricing_hypothesis']}")
+        if intake.get("key_concern"):
+            parts.append(f"Key concern: {intake['key_concern']}")
+        if not parts:
+            return ""
+        return "User-provided context:\n" + "\n".join(parts)
+
     async def clarify_idea(self, idea: str) -> dict:
         start = time.time()
         user_prompt = CLARIFY_USER.format(idea=idea)
@@ -70,9 +89,10 @@ class Orchestrator:
                 f"Clarification response was not valid JSON: {e}\nRaw response: {response.text[:500]}"
             ) from e
 
-    async def generate_research_plan(self, clarified_idea: str) -> dict:
+    async def generate_research_plan(self, clarified_idea: str, intake: dict | None = None) -> dict:
         start = time.time()
-        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea)
+        intake_context = self._build_intake_context(intake)
+        user_prompt = PLAN_USER.format(clarified_idea=clarified_idea, intake_context=intake_context)
         response = await self.llm.call(
             system_prompt=PLAN_SYSTEM,
             user_prompt=user_prompt,
@@ -101,9 +121,11 @@ class Orchestrator:
         self,
         clarified_idea: str,
         research_plan: dict,
+        intake: dict | None = None,
     ) -> tuple[CompetitorResearchOutput, MarketResearchOutput | None]:
         start = time.time()
-        (competitor_output, comp_in, comp_out, comp_searches), (gap_evidence, mkt_in, mkt_out, mkt_searches) = await asyncio.gather(
+        intake_context = self._build_intake_context(intake)
+        (competitor_output, comp_in, comp_out, comp_searches), (market_output, mkt_in, mkt_out, mkt_searches) = await asyncio.gather(
             self.competitor_agent.research_all(
                 competitors=research_plan["competitors"],
                 idea_context=clarified_idea,
@@ -111,6 +133,8 @@ class Orchestrator:
             self.market_agent.research(
                 clarified_idea=clarified_idea,
                 search_keywords=research_plan["search_keywords"],
+                research_scope=research_plan.get("research_scope"),
+                intake_context=intake_context,
             ),
         )
         wall = time.time() - start  # gather wall time — both agents ran concurrently, so this reflects the longer one
@@ -130,22 +154,25 @@ class Orchestrator:
             wall_clock_seconds=wall,
             search_count=mkt_searches,
         )
-        return competitor_output, gap_evidence
+        return competitor_output, market_output
 
-    async def run_gap_synthesis(
+    async def run_synthesis(
         self,
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
-        gap_evidence: MarketResearchOutput | dict,
+        market_output: MarketResearchOutput,
+        intake: dict | None = None,
     ) -> SynthesisOutput | None:
         start = time.time()
+        intake_context = self._build_intake_context(intake)
         result, input_tokens, output_tokens = await self.synthesis_agent.synthesize(
             clarified_idea=clarified_idea,
             competitor_output=competitor_output,
-            gap_evidence=gap_evidence,
+            market_output=market_output,
+            intake_context=intake_context,
         )
         self.logger.log_agent_run(
-            agent_name="gap_synthesis",
+            agent_name="synthesis",
             model=self.llm.model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
