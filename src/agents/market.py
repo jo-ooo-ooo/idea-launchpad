@@ -1,3 +1,4 @@
+import json as _json
 import sys
 from typing import TYPE_CHECKING
 
@@ -26,6 +27,8 @@ class MarketAgent:
         self,
         clarified_idea: str,
         search_keywords: dict,
+        research_scope: dict | None = None,
+        intake_context: str = "",
     ) -> tuple[MarketResearchOutput | None, int, int, int]:
         all_results = []
         search_count = 0
@@ -55,9 +58,12 @@ class MarketAgent:
             + page_contents
         )
 
+        scope_str = _json.dumps(research_scope, indent=2) if research_scope else "{}"
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=clarified_idea,
+            research_scope=scope_str,
             search_results=search_text,
+            intake_context=intake_context,
         )
 
         response = await self.llm.call(
