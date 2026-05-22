@@ -38,6 +38,23 @@ def get_user_choice(prompt: str, options: list[str]) -> str:
         print(f"Please enter a number between 1 and {len(options)}")
 
 
+def collect_intake() -> dict:
+    print("\nA few optional questions to focus the research (press Enter to skip any):\n")
+    target_geography = input("  Target geography? (e.g., Germany, US, global): ").strip() or None
+    target_segment = input("  Who is the primary user? (e.g., corporate professionals, students): ").strip() or None
+    known_raw = input("  Known competitors? (comma-separated): ").strip()
+    known_competitors = [c.strip() for c in known_raw.split(",") if c.strip()] if known_raw else []
+    pricing_hypothesis = input("  Pricing model? (e.g., freemium, subscription, B2B): ").strip() or None
+    key_concern = input("  Biggest risk you're worried about?: ").strip() or None
+    return {
+        "target_geography": target_geography,
+        "target_segment": target_segment,
+        "known_competitors": known_competitors,
+        "pricing_hypothesis": pricing_hypothesis,
+        "key_concern": key_concern,
+    }
+
+
 def format_report(
     clarified_idea: str,
     gap_synthesis: SynthesisOutput | dict,
@@ -104,13 +121,14 @@ async def _run_from_synthesis(
     session_id: str,
     clarified_idea: str,
     competitor_output: "CompetitorResearchOutput",
-    gap_evidence: "MarketResearchOutput",
+    market_output: "MarketResearchOutput",
     checkpoint_mgr: "CheckpointManager",
     logger: "RunLogger",
+    intake: dict | None = None,
 ) -> None:
     """Shared tail: gap synthesis → personal fit checkpoint → optional build reality check."""
     print("\nSynthesizing gap...")
-    gap_synthesis = await orch.run_gap_synthesis(clarified_idea, competitor_output, gap_evidence)
+    gap_synthesis = await orch.run_synthesis(clarified_idea, competitor_output, market_output, intake=intake)
     if gap_synthesis is None:
         print("ERROR: Gap synthesis failed. Check logs for details.")
         return
@@ -121,10 +139,12 @@ async def _run_from_synthesis(
 
     # Step 4: Personal Fit Checkpoint
     print_step(4, "Personal Fit Checkpoint")
-    exec_summary = gap_synthesis.executive_summary if hasattr(gap_synthesis, "executive_summary") else str(gap_synthesis)
-    recommendation = gap_synthesis.recommendation.value if hasattr(gap_synthesis, "recommendation") else ""
-    print(f"Executive summary: {exec_summary}")
-    print(f"\nRecommendation: {recommendation}")
+    print(f"Executive summary: {gap_synthesis.executive_summary}")
+    print(f"\nRecommendation: {gap_synthesis.recommendation.value.upper()}")
+    print(f"\nNarrative: {gap_synthesis.recommendation_narrative}")
+    print("\nTop pain points:")
+    for pp in gap_synthesis.pain_point_priorities[:3]:
+        print(f"  - {pp.pain_point} (severity: {pp.severity})")
 
     choice = get_user_choice(
         "\nWhat would you like to do?",
@@ -218,21 +238,23 @@ async def run() -> None:
         else:
             clarified_idea = choice
 
+    intake = collect_intake()
     checkpoint_mgr.save_checkpoint(session_id, "clarification", {
         "original_idea": idea,
         "clarified_idea": clarified_idea,
         "clarification_result": clarification,
+        "intake": intake,
     })
-    print(f"\n[Checkpoint 1 saved] Clarified idea confirmed.")
+    print(f"\n[Checkpoint 1 saved] Clarified idea and intake confirmed.")
 
     # Step 2+3: Silent research plan + parallel research
     print_step(2, "Competitor Sweep & Gap Analysis")
     print("Generating research plan...")
-    research_plan = await orch.generate_research_plan(clarified_idea)
+    research_plan = await orch.generate_research_plan(clarified_idea, intake=intake)
 
     print("Running competitor sweep and gap analysis in parallel...")
     print("(This may take a few minutes)\n")
-    competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan)
+    competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan, intake=intake)
 
     if gap_evidence is None:
         print("ERROR: Gap analysis failed. Check logs for details.")
@@ -252,6 +274,7 @@ async def run() -> None:
     await _run_from_synthesis(
         orch, config, session_id, clarified_idea,
         competitor_output, gap_evidence, checkpoint_mgr, logger,
+        intake=intake,
     )
 
 
@@ -276,6 +299,7 @@ async def resume_run(session_id: str) -> None:
     if not clarified_idea:
         print(f"ERROR: Session {session_id} is missing clarification data.")
         return
+    intake = state.data["clarification"].get("intake", {})
 
     print_header("Ship or Skip — Resuming")
     print(f"\nIdea: {clarified_idea}")
@@ -291,10 +315,10 @@ async def resume_run(session_id: str) -> None:
     else:
         print_step(2, "Competitor Sweep & Gap Analysis")
         print("Generating research plan...")
-        research_plan = await orch.generate_research_plan(clarified_idea)
+        research_plan = await orch.generate_research_plan(clarified_idea, intake=intake)
         print("Running competitor sweep and gap analysis in parallel...")
         print("(This may take a few minutes)\n")
-        competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan)
+        competitor_output, gap_evidence = await orch.run_research(clarified_idea, research_plan, intake=intake)
         if gap_evidence is None:
             print("ERROR: Gap analysis failed. Check logs for details.")
             return
@@ -308,6 +332,7 @@ async def resume_run(session_id: str) -> None:
     await _run_from_synthesis(
         orch, config, session_id, clarified_idea,
         competitor_output, gap_evidence, checkpoint_mgr, logger,
+        intake=intake,
     )
 
 
