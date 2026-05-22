@@ -3,7 +3,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from src.llm_client import LLMClient
-from src.models import CompetitorResearchOutput
+from src.models import CompetitorResearchOutput, MarketResearchOutput, SynthesisOutput
 from src.prompts.synthesis import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from src.utils import parse_json
 
@@ -24,29 +24,32 @@ class SynthesisAgent:
         self,
         clarified_idea: str,
         competitor_output: CompetitorResearchOutput,
-        gap_evidence: dict,
-    ) -> tuple[dict | None, int, int]:
+        market_output: MarketResearchOutput,
+        intake_context: str = "",
+    ) -> tuple[SynthesisOutput | None, int, int]:
         competitor_data = json.dumps(
             [c.model_dump() for c in competitor_output.competitors],
             indent=2,
         )
-        gap_evidence_data = json.dumps(gap_evidence if isinstance(gap_evidence, dict) else gap_evidence.model_dump(), indent=2)
+        market_data = json.dumps(market_output.model_dump(), indent=2)
 
         user_prompt = USER_PROMPT_TEMPLATE.format(
             clarified_idea=clarified_idea,
             competitor_data=competitor_data,
-            gap_evidence_data=gap_evidence_data,
+            market_data=market_data,
+            intake_context=intake_context,
         )
 
         response = await self.llm.call(
             system_prompt=SYSTEM_PROMPT,
             user_prompt=user_prompt,
-            max_tokens=2048,
+            max_tokens=4096,
         )
 
         try:
             data = parse_json(response.text)
-            return data, response.input_tokens, response.output_tokens
+            output = SynthesisOutput.model_validate(data)
+            return output, response.input_tokens, response.output_tokens
         except Exception as e:
             error_msg = f"Failed to parse LLM response: {e}"
             if self.logger:
