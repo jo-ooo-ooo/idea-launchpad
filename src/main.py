@@ -56,61 +56,104 @@ def collect_intake() -> dict:
 
 
 def format_report(
-    clarified_idea: str,
-    gap_synthesis: SynthesisOutput | dict,
+    idea: str,
+    synthesis: SynthesisOutput,
     competitor_output: CompetitorResearchOutput,
-    build_complexity: dict | None = None,
 ) -> str:
-    # Support both new SynthesisOutput and legacy dict formats
-    if isinstance(gap_synthesis, dict):
-        exec_summary = gap_synthesis.get("executive_summary", gap_synthesis.get("gap_summary", ""))
-        recommendation = gap_synthesis.get("recommendation", "")
-    else:
-        exec_summary = gap_synthesis.executive_summary
-        recommendation = gap_synthesis.recommendation.value if hasattr(gap_synthesis.recommendation, "value") else str(gap_synthesis.recommendation)
-
     lines = [
-        "# Ship or Skip — Report",
+        "# Ship or Skip — Research Report",
         "",
-        f"**Idea:** {clarified_idea}",
+        f"**Idea:** {idea}",
         f"**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+        f"**Recommendation: {synthesis.recommendation.value.upper()}**",
         "",
         "## Executive Summary",
         "",
-        exec_summary,
+        synthesis.executive_summary,
         "",
-        f"**Recommendation:** {recommendation}",
+        "## Opportunity Scores",
         "",
     ]
-
-    lines.extend([
-        "## Competitors",
-        "",
-        "| Name | Category | Use Case Fit |",
-        "|------|----------|--------------|",
-    ])
-    for c in competitor_output.competitors:
-        lines.append(f"| {c.name} | {c.category.value} | {c.use_case_fit} |")
-    lines.append("")
-
-    all_sources = []
-    for c in competitor_output.competitors:
-        all_sources.extend(c.source_urls)
-    if all_sources:
-        lines.extend(["## Sources", ""])
-        for url in sorted(set(all_sources)):
-            lines.append(f"- {url}")
-        lines.append("")
-
-    if build_complexity is not None:
-        bc = build_complexity if isinstance(build_complexity, dict) else build_complexity.model_dump()
+    for ds in synthesis.opportunity_scores:
         lines.extend([
-            "## Build Reality Check",
+            f"### {ds.dimension_name} — Score: {ds.score}/5 (Confidence: {ds.confidence.value})",
             "",
-            f"**Minimal cycle:** {bc.get('minimal_cycle', '')}",
-            f"**Complexity:** {bc.get('complexity', '')}",
+            f"**Evidence:** {ds.evidence}",
+            "",
+            f"**Reasoning:** {ds.reasoning}",
             "",
         ])
+        if ds.data_gaps:
+            lines.append(f"**Data gaps:** {', '.join(ds.data_gaps)}")
+            lines.append("")
+
+    cl = synthesis.competitive_landscape
+    lines.extend([
+        "## Competitive Landscape",
+        "",
+        f"**Density:** {cl.competitive_density}",
+        f"**Positioning:** {cl.positioning_summary}",
+        f"**Key differentiator needed:** {cl.key_differentiator_needed}",
+        "",
+        "| Category | Competitors | Threat |",
+        "|---|---|---|",
+    ])
+    for cat in cl.competitor_categories:
+        lines.append(f"| {cat.category} | {', '.join(cat.names)} | {cat.threat_level} |")
+    lines.append("")
+
+    if synthesis.pain_point_priorities:
+        lines.extend([
+            "## Pain Point Priorities",
+            "",
+            "| # | Pain Point | Severity | Gap | Opportunity |",
+            "|---|---|---|---|---|",
+        ])
+        for i, pp in enumerate(synthesis.pain_point_priorities, 1):
+            lines.append(f"| {i} | {pp.pain_point} | {pp.severity} | {pp.gap_assessment} | {pp.opportunity_size} |")
+        lines.append("")
+
+    if synthesis.segment_analysis:
+        lines.extend([
+            "## Target Segments",
+            "",
+            "| Segment | Size | WTP | Access | Fit | Priority |",
+            "|---|---|---|---|---|---|",
+        ])
+        for seg in synthesis.segment_analysis:
+            lines.append(
+                f"| {seg.segment_name} | {seg.size} | {seg.willingness_to_pay} "
+                f"| {seg.accessibility} | {seg.product_fit} | {seg.priority} |"
+            )
+        lines.append("")
+        for seg in synthesis.segment_analysis:
+            lines.append(f"**{seg.segment_name}:** {seg.rationale}")
+            if seg.kill_reason:
+                lines.append(f"  *Deprioritized: {seg.kill_reason}*")
+        lines.append("")
+
+    if synthesis.key_risks:
+        lines.extend([
+            "## Key Risks",
+            "",
+            "| Risk | Likelihood | Impact | Mitigation |",
+            "|---|---|---|---|",
+        ])
+        for risk in synthesis.key_risks:
+            lines.append(f"| {risk.risk} | {risk.likelihood} | {risk.impact} | {risk.mitigation} |")
+        lines.append("")
+
+    if synthesis.insufficient_data_flags:
+        lines.extend(["## Insufficient Data Flags", ""])
+        for flag in synthesis.insufficient_data_flags:
+            lines.append(f"- {flag}")
+        lines.append("")
+
+    if competitor_output.competitors:
+        lines.extend(["## Competitors Researched", ""])
+        for comp in competitor_output.competitors:
+            lines.append(f"- **{comp.name}** ({comp.category.value}): {comp.use_case_fit}")
+        lines.append("")
 
     return "\n".join(lines)
 
@@ -176,7 +219,7 @@ async def _run_from_synthesis(
         checkpoint_mgr.save_checkpoint(session_id, "build_complexity", {
             "output": bc_dict,
         })
-        md = format_report(clarified_idea, gap_synthesis, competitor_output, build_complexity)
+        md = format_report(clarified_idea, gap_synthesis, competitor_output)
         complexity_val = bc_dict.get("complexity", "unknown")
         print_header(f"BUILD COMPLEXITY: {str(complexity_val).upper()}")
         print(f"Minimal cycle: {bc_dict.get('minimal_cycle', '')}")
