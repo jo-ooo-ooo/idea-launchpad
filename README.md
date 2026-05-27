@@ -1,15 +1,18 @@
-# Idea Launchpad
+# Ship or Skip
 
 > **Work in Progress** — core agents are built and tested; live API integration is next.
 
-A multi-agent CLI tool that takes a vague product idea, runs structured external research, and produces a scored go/no-go recommendation — reducing what typically takes a PM days of manual research into a single automated run.
+A pre-flight check for side project ideas. Takes a vague idea, finds what already exists, surfaces the gap from real user reviews, and maps out the build complexity if the gap is worth filling — so you can decide whether to ship or skip before spending weeks on something that already exists.
 
 ## What it does
 
-1. **Clarifies your idea** — if your input is ambiguous, the orchestrator surfaces up to 3 distinct interpretations for you to confirm or edit
-2. **Generates a research plan** — proposes competitors (direct, indirect, adjacent), search keywords, and research scope
-3. **Runs research in parallel** — a competitor agent and a market agent search the web simultaneously, sourcing user pain points, market sizing, regulatory landscape, and per-competitor feature/review data
-4. **Synthesizes findings** — a synthesis agent cross-checks both outputs, scores 7 dimensions (market size, growth, competition intensity, unmet pain points, regulatory risk, segment clarity, market timing), and delivers a go / cautious-go / do-not-proceed recommendation with a written narrative
+1. **Clarifies your idea** — if your input is ambiguous, the tool surfaces up to 3 distinct interpretations for you to confirm or edit
+2. **Collects intake context** — asks a few optional questions (target geography, primary user, known competitors, pricing hypothesis, key risk) to focus the research
+3. **Runs competitor sweep + gap analysis in parallel** — a competitor agent and a gap evidence agent search the web simultaneously; competitor agent maps what exists and what users complain about, gap agent mines Reddit, app store reviews, and forums for unresolved pain points
+4. **Personal fit checkpoint** — synthesizes findings into a structured report and lets you decide: use what exists, build the gap, or exit
+5. **Build reality check (if you choose to build)** — assesses what it would actually take to build: tools, integrations, complexity, and a minimal first cycle
+
+The output report includes: executive summary, opportunity scores across 6 dimensions, competitive landscape (with threat levels per category), prioritized pain points (severity × gap), segment scoring grid, key risks, and a recommendation narrative.
 
 Sessions are checkpointed to local JSON files so a crashed run can resume from where it left off.
 
@@ -17,12 +20,13 @@ Sessions are checkpointed to local JSON files so a crashed run can resume from w
 
 ```
 Orchestrator
-├── Competitor Research Agent  (web search → structured JSON per competitor)
-├── Market Research Agent      (web search → pain points, sizing, segments, regulatory)
-└── Synthesis Agent            (cross-check + score + recommend)
+├── Competitor Agent     (web search → per-competitor features, pricing, user reviews)
+├── Gap Evidence Agent   (web search → unresolved pain points across the space)
+├── Synthesis Agent      (cross-check + score 6 dimensions + recommendation)
+└── Build Complexity Agent  (conditional — only if user chooses to build)
 ```
 
-All agents communicate through typed Pydantic schemas. The LLM client is a thin wrapper over the Anthropic SDK, designed to be swappable for OpenAI or Gemini for model comparison experiments.
+All agents communicate through typed Pydantic schemas. The LLM client is a thin wrapper over the Anthropic SDK.
 
 ## Tech stack
 
@@ -42,12 +46,13 @@ All agents communicate through typed Pydantic schemas. The LLM client is a thin 
 | Checkpoint system | ✅ Done |
 | Run logger (tokens, time, cost) | ✅ Done |
 | Prompt templates | ✅ Done |
-| Competitor research agent | ✅ Done |
-| Market research agent | ✅ Done |
+| Competitor agent | ✅ Done |
+| Gap evidence agent | ✅ Done |
 | Synthesis agent | ✅ Done |
+| Build complexity agent | ✅ Done |
 | Orchestrator | ✅ Done |
 | CLI entry point | ✅ Done |
-| Integration tests (mocked) | ✅ Done (45 tests passing) |
+| Integration tests (mocked) | ✅ Done (108 tests passing) |
 | Live smoke test | ⏳ In progress |
 | Model comparison (Claude vs GPT vs Gemini) | 📋 Planned |
 | Evaluator agent | 📋 Planned |
@@ -78,6 +83,6 @@ pytest tests/ -v
 
 ## Background
 
-Built as a learning project to understand how to design, build, and stabilize a multi-agent system — and as a portfolio piece exploring AI PM skills: agent architecture decisions, evaluation strategy, prompt engineering, and model comparison methodology.
+Built as a side project to learn how to design, build, and stabilize a multi-agent system — and as a portfolio piece exploring AI PM skills: agent architecture decisions, prompt engineering, evaluation strategy, and model comparison methodology.
 
-See [`idea-launchpad-v1-prd.md`](./idea-launchpad-v1-prd.md) for the full product requirements and design decisions.
+See [`ship-or-skip-prd.md`](./ship-or-skip-prd.md) for the full product requirements and design decisions.

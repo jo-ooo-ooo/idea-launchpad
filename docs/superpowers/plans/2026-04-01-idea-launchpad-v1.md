@@ -69,7 +69,7 @@ idea-launchpad/
 - [ ] **Step 1: Initialize git repo**
 
 ```bash
-cd /Users/yuntzuchen/Desktop/idea-launchpad
+cd idea-launchpad
 git init
 ```
 
